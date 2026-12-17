@@ -143,3 +143,19 @@ test('the Image tool places a photo at most half the page wide, not as a signatu
   expect(b.width).toBeGreaterThan(pageBox.width * 0.45);
   await expect(toolButton(page, 'Select')).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('an EXIF-rotated JPEG is placed upright: portrait rect and portrait pixels', async ({ page }) => {
+  await openFixture(page, 'label.pdf');
+  await page.locator('input[aria-label="Choose an image to place"]').setInputFiles('tests/fixtures/photo-rotated.jpg');
+  const img = page.locator('[data-item-id][data-kind="image"]');
+  await expect(img).toHaveCount(1);
+  const b = (await img.boundingBox())!;
+  expect(b.height).toBeGreaterThan(b.width);
+  // What the exporter embeds are these bytes; ignoring EXIF they must already be portrait.
+  const dims = await img.locator('image').evaluate(async (el) => {
+    const blob = await (await fetch(el.getAttribute('href')!)).blob();
+    const bmp = await createImageBitmap(blob, { imageOrientation: 'none' });
+    return { w: bmp.width, h: bmp.height };
+  });
+  expect(dims.h).toBeGreaterThan(dims.w);
+});

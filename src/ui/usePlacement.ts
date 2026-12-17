@@ -9,6 +9,7 @@ import { fitInto, pickCurrentPage, placeCentred } from './placement';
 
 const SIGNATURE_WIDTH = 160; // pt
 const IMAGE_MAX_PAGE_FRACTION = 0.5;
+const MAX_IMAGE_SIDE = 2000; // px; keeps phone photos from bloating the saved PDF
 
 type Mime = 'image/png' | 'image/jpeg';
 
@@ -81,14 +82,35 @@ export function usePlacement({ scrollerRef, pages, zoomFor, dispatch, onPlaced }
         return;
       }
       // Decoding also proves the file is a real image before it can reach the exporter.
-      const bmp = await createImageBitmap(new Blob([bytes], { type: mime }));
-      const { width, height } = bmp;
-      bmp.close();
+      let out = bytes;
+      let width: number;
+      let height: number;
+      if (mime === 'image/jpeg') {
+        // pdf-lib embeds the raw JPEG and ignores EXIF orientation, while the browser shows it
+        // upright. Re-drawing applies the rotation to the pixels so export matches the screen.
+        const bmp = await createImageBitmap(new Blob([bytes], { type: mime }), { imageOrientation: 'from-image' });
+        const k = Math.min(1, MAX_IMAGE_SIDE / Math.max(bmp.width, bmp.height));
+        width = Math.max(1, Math.round(bmp.width * k));
+        height = Math.max(1, Math.round(bmp.height * k));
+        const c = document.createElement('canvas');
+        c.width = width;
+        c.height = height;
+        c.getContext('2d')!.drawImage(bmp, 0, 0, width, height);
+        bmp.close();
+        const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.92));
+        if (!blob) throw new Error('encode failed');
+        out = new Uint8Array(await blob.arrayBuffer());
+      } else {
+        const bmp = await createImageBitmap(new Blob([bytes], { type: mime }));
+        width = bmp.width;
+        height = bmp.height;
+        bmp.close();
+      }
       const t = target();
       const page = viewSize(pages[t.page]);
       const w = Math.min(width, page.w * IMAGE_MAX_PAGE_FRACTION);
       const rect = placeCentred(t.centre, w, (w * height) / width, page);
-      add({ id: newId(), page: t.page, kind: 'image', rect, mime, bytes, isSignature: false });
+      add({ id: newId(), page: t.page, kind: 'image', rect, mime, bytes: out, isSignature: false });
     } catch {
       setNotice("That image couldn't be read. Try a PNG or JPG.");
     }

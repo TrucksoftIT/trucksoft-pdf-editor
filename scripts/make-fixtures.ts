@@ -130,6 +130,25 @@ async function sigPhoto() {
   return jpeg.encode({ data, width: W, height: H }, 90).data;
 }
 
+// 200x100 pixels stored landscape with EXIF Orientation=6 (rotate 90 CW): shows upright as 100x200.
+async function rotatedPhoto() {
+  const W = 200, H = 100;
+  const data = Buffer.alloc(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4;
+    data[i] = x < W / 2 ? 200 : 40; data[i + 1] = 90; data[i + 2] = 60; data[i + 3] = 255;
+  }
+  const j = jpeg.encode({ data, width: W, height: H }, 90).data;
+  // APP1 "Exif" segment: big-endian TIFF, one IFD entry (tag 0x0112 Orientation, SHORT, value 6).
+  const app1 = Buffer.from([
+    0xff, 0xe1, 0x00, 0x22, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00,
+    0x4d, 0x4d, 0x00, 0x2a, 0x00, 0x00, 0x00, 0x08,
+    0x00, 0x01, 0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, 0x06, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+  ]);
+  return Buffer.concat([j.subarray(0, 2), app1, j.subarray(2)]);
+}
+
 const files: [string, () => Promise<Uint8Array>][] = [
   ['label.pdf', label],
   ['mixed.pdf', mixed],
@@ -138,6 +157,7 @@ const files: [string, () => Promise<Uint8Array>][] = [
   ['restricted.pdf', restricted],
   ['locked.pdf', locked],
   ['sig-photo.jpg', sigPhoto],
+  ['photo-rotated.jpg', rotatedPhoto],
 ];
 for (const [name, make] of files) {
   writeFileSync(`${OUT}/${name}`, await make());
