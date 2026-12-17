@@ -1,5 +1,6 @@
+import { readFile } from 'node:fs/promises';
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
-import { openFixture, strokeAcross, toolButton } from './helpers';
+import { isTouch, openFixture, strokeAcross, toolButton } from './helpers';
 
 // The EXIF test reads the placed image's bytes with fetch(blob:), which the app's CSP (connect-src 'self') rightly blocks;
 // CSP itself is covered in privacy.spec.ts.
@@ -189,4 +190,136 @@ test('an EXIF-rotated JPEG is placed upright: portrait rect and portrait pixels'
     return { w: bmp.width, h: bmp.height };
   });
   expect(dims.h).toBeGreaterThan(dims.w);
+});
+
+// Decodes an image in the browser and reports its size, its top-left pixel and its darkest opaque pixel.
+async function inspectImage(page: Page, bytes: Buffer, type: string) {
+  return page.evaluate(
+    async ({ b64, type }) => {
+      const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const bmp = await createImageBitmap(new Blob([bin], { type }));
+      const c = new OffscreenCanvas(bmp.width, bmp.height);
+      const ctx = c.getContext('2d')!;
+      ctx.drawImage(bmp, 0, 0);
+      const d = ctx.getImageData(0, 0, bmp.width, bmp.height).data;
+      let darkest = 255;
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) darkest = Math.min(darkest, Math.max(d[i], d[i + 1], d[i + 2]));
+      return { w: bmp.width, h: bmp.height, corner: Array.from(d.slice(0, 4)), darkest };
+    },
+    { b64: bytes.toString('base64'), type },
+  );
+}
+
+// The saved signature's own size, read back from IndexedDB, to check the export keeps its shape.
+const savedBox = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<{ w: number; h: number }>((resolve, reject) => {
+        const open = indexedDB.open('ts-pdf-editor');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const get = open.result.transaction('signatures').objectStore('signatures').getAll();
+          get.onsuccess = () => {
+            const s = get.result[0];
+            resolve(s.kind === 'ink' ? s.ink.box : { w: s.w, h: s.h });
+            open.result.close();
+          };
+        };
+      }),
+  );
+
+const FORMATS = [
+  { button: 'Download as JPG', ext: 'jpg', type: 'image/jpeg', magic: [0xff, 0xd8, 0xff] },
+  { button: 'Download as PNG', ext: 'png', type: 'image/png', magic: [0x89, 0x50, 0x4e, 0x47] },
+] as const;
+
+async function checkImage(page: Page, bytes: Buffer, f: (typeof FORMATS)[number]) {
+  expect([...bytes.subarray(0, f.magic.length)]).toEqual([...f.magic]);
+  const box = await savedBox(page);
+  const img = await inspectImage(page, bytes, f.type);
+  expect(img.w).toBe(1200);
+  expect(img.h).toBe(Math.round((box.h / box.w) * 1200));
+  // JPG is flattened on white; PNG keeps a transparent background. Both carry dark ink.
+  if (f.ext === 'jpg') {
+    expect(img.corner[3]).toBe(255);
+    expect(Math.min(...img.corner.slice(0, 3))).toBeGreaterThanOrEqual(250);
+  } else {
+    expect(img.corner[3]).toBe(0);
+  }
+  expect(img.darkest).toBeLessThan(80);
+}
+
+test('a computer downloads a saved signature as a 1200 px JPG on white and a transparent PNG', async ({ page }, info) => {
+  test.skip(isTouch(info), 'phones get the Share / Download dialog');
+  // Even where the browser says it could share, a computer downloads.
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'canShare', { value: () => true, configurable: true }));
+  await openFixture(page, 'label.pdf');
+  await openSheet(page);
+  await drawAndSave(page, info, 'Ada/Obi: final');
+  await sheet(page).getByRole('button', { name: 'Download image', exact: true }).click();
+  for (const f of FORMATS) {
+    const dl = page.waitForEvent('download');
+    await sheet(page).getByRole('button', { name: f.button, exact: true }).click();
+    const d = await dl;
+    expect(d.suggestedFilename()).toBe(`Ada Obi final.${f.ext}`);
+    await checkImage(page, await readFile((await d.path())!), f);
+  }
+  await expect(page.getByRole('dialog', { name: /is ready/ })).toHaveCount(0);
+});
+
+test('an uploaded signature downloads from its own image, on white for JPG and transparent for PNG', async ({ page }, info) => {
+  test.skip(isTouch(info), 'phones get the Share / Download dialog');
+  await openFixture(page, 'label.pdf');
+  await openSheet(page);
+  await sheet(page).getByRole('button', { name: 'Upload photo' }).click();
+  await sheet(page).locator('input[type=file]').setInputFiles('tests/fixtures/sig-photo.jpg');
+  await expect(sheet(page).locator('img.sig-preview')).toBeVisible();
+  await sheet(page).getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(rows(page)).toHaveCount(1);
+  await sheet(page).getByRole('button', { name: 'Download image', exact: true }).click();
+  for (const f of FORMATS) {
+    const dl = page.waitForEvent('download');
+    await sheet(page).getByRole('button', { name: f.button, exact: true }).click();
+    const d = await dl;
+    expect(d.suggestedFilename()).toBe(`Signature.${f.ext}`);
+    await checkImage(page, await readFile((await d.path())!), f);
+  }
+});
+
+test('on a phone, a signature image goes through the same Share / Download dialog as a PDF', async ({ page }, info) => {
+  test.skip(!isTouch(info), 'computers download directly');
+  await page.addInitScript(() => {
+    const w = window as unknown as { __shared: File[] };
+    w.__shared = [];
+    Object.defineProperty(Navigator.prototype, 'canShare', { value: () => true, configurable: true });
+    Object.defineProperty(Navigator.prototype, 'share', { configurable: true, value: async (data: { files: File[] }) => void w.__shared.push(data.files[0]) });
+  });
+  await openFixture(page, 'label.pdf');
+  await openSheet(page);
+  await drawAndSave(page, info, 'Ada');
+  await sheet(page).getByRole('button', { name: 'Download image', exact: true }).click();
+
+  for (const f of FORMATS) {
+    await sheet(page).getByRole('button', { name: f.button, exact: true }).click();
+    const dlg = page.getByRole('dialog', { name: `Your image is ready: Ada.${f.ext}` });
+    await expect(dlg).toBeVisible();
+    await dlg.getByRole('button', { name: 'Share' }).click();
+    await expect(dlg).toHaveCount(0);
+    const shared = await page.evaluate(async () => {
+      const file = (window as unknown as { __shared: File[] }).__shared.at(-1)!;
+      const b = new Uint8Array(await file.arrayBuffer());
+      let s = '';
+      for (const x of b) s += String.fromCharCode(x);
+      return { name: file.name, type: file.type, b64: btoa(s) };
+    });
+    expect(shared).toMatchObject({ name: `Ada.${f.ext}`, type: f.type });
+    await checkImage(page, Buffer.from(shared.b64, 'base64'), f);
+  }
+
+  // Download from the dialog works too, and the sheet is still there afterwards.
+  await sheet(page).getByRole('button', { name: 'Download as PNG', exact: true }).click();
+  const dl = page.waitForEvent('download');
+  await page.getByRole('dialog', { name: 'Your image is ready: Ada.png' }).getByRole('button', { name: 'Download' }).click();
+  expect((await dl).suggestedFilename()).toBe('Ada.png');
+  await expect(sheet(page).getByRole('heading', { name: 'My signatures' })).toBeVisible();
 });

@@ -54,17 +54,18 @@ const pdfFile = (bytes: Uint8Array, name: string) =>
   // Copy into a plain ArrayBuffer-backed view: File's typings reject a possibly-shared buffer.
   new File([new Uint8Array(bytes)], name, { type: 'application/pdf' });
 
-export function canShareFiles(): boolean {
+// Asked with the real file where there is one: a browser may share PDFs but not images, or the reverse.
+export function canShareFiles(file: File = pdfFile(new Uint8Array(), 'probe.pdf')): boolean {
   try {
-    return  navigator.canShare?.({ files: [pdfFile(new Uint8Array(), 'probe.pdf')] }) === true;
+    return navigator.canShare?.({ files: [file] }) === true;
   } catch {
     return false;
   }
 }
 
-export async function sharePdf(bytes: Uint8Array, name: string): Promise<'shared' | 'cancelled'> {
+export async function shareFile(file: File): Promise<'shared' | 'cancelled'> {
   try {
-    await navigator.share({ files: [pdfFile(bytes, name)] });
+    await navigator.share({ files: [file] });
     return 'shared';
   } catch (e) {
     // Closing the share sheet rejects with AbortError; that is a choice, not a failure.
@@ -73,8 +74,10 @@ export async function sharePdf(bytes: Uint8Array, name: string): Promise<'shared
   }
 }
 
-export function downloadPdf(bytes: Uint8Array, name: string): void {
-  const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }));
+export const sharePdf = (bytes: Uint8Array, name: string) => shareFile(pdfFile(bytes, name));
+
+export function downloadBlob(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = name;
@@ -84,3 +87,5 @@ export function downloadPdf(bytes: Uint8Array, name: string): void {
   // Revoking at once can cancel the download in some browsers; give it time to start.
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
+
+export const downloadPdf = (bytes: Uint8Array, name: string) => downloadBlob(new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }), name);

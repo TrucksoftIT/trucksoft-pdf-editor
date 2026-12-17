@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { canShareFiles, collectText, outputName, sharePdf } from '../../src/save/deliver';
+import { canShareFiles, collectText, outputName, shareFile, sharePdf } from '../../src/save/deliver';
 import type { Item } from '../../src/model/types';
 
 const box = { x: 0, y: 0, w: 10, h: 10 };
@@ -49,5 +49,22 @@ describe('sharing', () => {
 
     share.mockRejectedValue(new Error('boom'));
     await expect(sharePdf(new Uint8Array([1]), 'a.pdf')).rejects.toThrow('boom');
+  });
+
+  it('canShareFiles asks about the very file when given one', () => {
+    const canShare = vi.fn((d: { files: File[] }) => d.files[0].type === 'image/png');
+    vi.stubGlobal('navigator', { canShare });
+    expect(canShareFiles(new File([new Uint8Array([1])], 'Ada.png', { type: 'image/png' }))).toBe(true);
+    expect(canShareFiles(new File([new Uint8Array([1])], 'Ada.jpg', { type: 'image/jpeg' }))).toBe(false);
+  });
+
+  it('shares any file as given, and a cancelled share sheet is no error', async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { share });
+    const file = new File([new Uint8Array([1])], 'Ada.png', { type: 'image/png' });
+    expect(await shareFile(file)).toBe('shared');
+    expect(share.mock.calls[0][0].files[0]).toBe(file);
+    share.mockRejectedValue(new DOMException('cancelled', 'AbortError'));
+    expect(await shareFile(file)).toBe('cancelled');
   });
 });

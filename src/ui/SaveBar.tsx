@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { OpenResult } from '../pdf/open';
 import type { EditorState } from '../model/types';
 import type { FormField } from '../pdf/forms';
+import { Download } from 'lucide-react';
 import { canShareFiles, collectText, downloadPdf, isPhoneLike, loadExporter, loadFontBytes, outputName, sharePdf } from '../save/deliver';
+import { ReadyDialog } from './ReadyDialog';
 
 type Opened = Extract<OpenResult, { ok: true }>;
 
@@ -114,7 +116,8 @@ export function SaveBar({ open, fileName, state, formFields, onSaved }: Props) {
 
   return (
     <>
-      <button type="button" className="primary" onClick={() => void start()} disabled={busy}>
+      <button type="button" className="primary save-btn" onClick={() => void start()} disabled={busy}>
+        <Download aria-hidden="true" focusable="false" size={18} strokeWidth={2} />
         {busy ? 'Saving…' : 'Save'}
       </button>
       {error && (
@@ -142,27 +145,18 @@ export function SaveBar({ open, fileName, state, formFields, onSaved }: Props) {
         </div>
       )}
       {phase.kind === 'ready' && (
-        <div className="modal-backdrop">
-          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="ready-msg">
-            <p id="ready-msg">Your PDF is ready: {phase.name}</p>
-            {phase.error && <p className="error" role="alert">{phase.error}</p>}
-            <div className="modal-actions">
-              <button type="button" onClick={() => setPhase({ kind: 'idle' })} disabled={phase.sharing}>Close</button>
-              <button
-                type="button"
-                disabled={phase.sharing}
-                onClick={() => {
-                  downloadPdf(phase.bytes, phase.name);
-                  onSaved(snapshot.current);
-                  setPhase({ kind: 'idle' });
-                }}
-              >
-                Download
-              </button>
-              <button type="button" className="primary" onClick={() => void share(phase)} disabled={phase.sharing}>Share</button>
-            </div>
-          </div>
-        </div>
+        <ReadyDialog
+          message={`Your PDF is ready: ${phase.name}`}
+          error={phase.error}
+          sharing={phase.sharing}
+          onClose={() => setPhase({ kind: 'idle' })}
+          onDownload={() => {
+            downloadPdf(phase.bytes, phase.name);
+            onSaved(snapshot.current);
+            setPhase({ kind: 'idle' });
+          }}
+          onShare={() => void share(phase)}
+        />
       )}
     </>
   );
