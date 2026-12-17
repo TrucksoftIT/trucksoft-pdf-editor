@@ -1,0 +1,11 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; overflow-x: hidden; }
+body { font-family: system-ui, sans-serif; color: #111; background: #fff; }
+.open { max-width: 560px; margin: 0 auto; padding: 24px 16px; }
+.open h1 { font-size: 1.5rem; margin: 0 0 16px; }
+.drop { border: 2px dashed #888; border-radius: 12px; padding: 24px 16px; text-align: center; }
+.drop.over { border-color: #1f5fd1; background: #eef3fd; }
+.drop label { display: block; margin-bottom: 8px; font-weight: 600; }
+.drop input[type=file] { max-width: 100%; font-size: 1rem; }
+.picked { word-break: break-all; }
+.note { color: #555; font-size: 0.9rem; }

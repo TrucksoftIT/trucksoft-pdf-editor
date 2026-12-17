@@ -1,0 +1,76 @@
+import { PDFDocument, StandardFonts, PDFName, PDFNumber, PDFString } from 'pdf-lib';
+import { mkdirSync, writeFileSync } from 'node:fs';
+
+const OUT = 'tests/fixtures';
+mkdirSync(OUT, { recursive: true });
+
+const A4: [number, number] = [595, 842];
+const LETTER: [number, number] = [612, 792];
+
+async function label() {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedStandardFont(StandardFonts.Helvetica);
+  const page = doc.addPage(A4);
+  page.drawText('Full name:', { x: 72, y: 700, size: 12, font });
+  page.drawText('Date:', { x: 72, y: 670, size: 12, font });
+  return doc.save();
+}
+
+async function mixed() {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedStandardFont(StandardFonts.Helvetica);
+  const sizes: [number, number][] = [A4, LETTER, [842, 595], A4, A4];
+  sizes.forEach(([w, h], i) => {
+    const p = doc.addPage([w, h]);
+    p.drawText(`Page ${i + 1}`, { x: 72, y: h - 100, size: 18, font });
+  });
+  doc.getPage(3).setRotation({ type: 'degrees' as never, angle: 90 });
+  const cb = doc.getPage(4);
+  cb.node.set(PDFName.of('CropBox'), doc.context.obj([50, 50, 545, 792].map((n) => PDFNumber.of(n))));
+  return doc.save();
+}
+
+async function form() {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedStandardFont(StandardFonts.Helvetica);
+  const page = doc.addPage(A4);
+  const f = doc.getForm();
+  const labels = ['Full name', 'Agree', 'Depot', 'Manager signature', 'Witness'];
+  labels.forEach((t, i) => page.drawText(t + ':', { x: 72, y: 760 - i * 60, size: 12, font }));
+
+  const fullName = f.createTextField('fullName');
+  fullName.addToPage(page, { x: 200, y: 750, width: 200, height: 22 });
+  const agree = f.createCheckBox('agree');
+  agree.addToPage(page, { x: 200, y: 690, width: 18, height: 18 });
+  const depot = f.createDropdown('depot');
+  depot.addOptions(['Lagos', 'Port Harcourt', 'Kano']);
+  depot.addToPage(page, { x: 200, y: 630, width: 200, height: 22 });
+  const witness = f.createTextField('witness');
+  witness.addToPage(page, { x: 200, y: 510, width: 200, height: 22 });
+
+  // pdf-lib has no signature-field API: build an empty /Sig widget by hand.
+  const ctx = doc.context;
+  const sig = ctx.obj({
+    Type: 'Annot',
+    Subtype: 'Widget',
+    FT: 'Sig',
+    T: PDFString.of('managerSig'),
+    F: 4,
+    Rect: [200, 570, 400, 600],
+    P: page.ref,
+  });
+  const sigRef = ctx.register(sig);
+  page.node.addAnnot(sigRef);
+  f.acroForm.addField(sigRef);
+  return doc.save();
+}
+
+const files: [string, () => Promise<Uint8Array>][] = [
+  ['label.pdf', label],
+  ['mixed.pdf', mixed],
+  ['form.pdf', form],
+];
+for (const [name, make] of files) {
+  writeFileSync(`${OUT}/${name}`, await make());
+  console.log('wrote', `${OUT}/${name}`);
+}
