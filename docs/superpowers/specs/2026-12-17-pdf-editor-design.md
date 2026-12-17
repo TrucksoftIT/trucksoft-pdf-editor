@@ -11,8 +11,8 @@ We want one in-house tool where a staff member opens a PDF, adds what's needed (
 
 ## Who uses it
 
-- **Primary:** office staff on a Windows computer with a mouse or laptop trackpad, in a desktop browser (Chrome or Edge).
-- **Secondary:** the same staff signing on a phone or touchscreen. Drawing a signature with a finger must work properly. The rest of the editor must be usable on a phone, but it doesn't need to be comfortable there.
+- Office staff on a Windows computer with a mouse or laptop trackpad, in a desktop browser (Chrome or Edge).
+- The same staff **doing the whole job on a phone**: open the PDF, add text, sign and save it, all on the phone (Android Chrome and iPhone Safari). The phone is a full way of using the editor, not a lesser one, so every goal below must be comfortable at phone width with touch.
 
 ## Goals (v1)
 
@@ -22,16 +22,19 @@ We want one in-house tool where a staff member opens a PDF, adds what's needed (
    - Choose the size (preset list) and the colour (black or blue).
    - **Snap to the line:** when the click lands just after existing text on the same line (for example, right after "Full name:"), the new text's baseline lines up with that line, and its size defaults to roughly the size of the label. Read text positions from the page (pdf.js text content) to do this. If no text is nearby, place the text exactly where the user clicked.
 3. **Fill real form fields.** If the PDF has fillable fields (AcroForm text fields, checkboxes, dropdowns), show them as editable inputs in place, and write the values into the fields on save.
-4. **Sign.** A "Sign" button opens a drawing pad.
-   - Drawing works the same with a mouse, a trackpad (click-and-drag), a finger or a stylus (Pointer Events).
-   - While drawing, the page must not scroll or zoom.
-   - Options: Clear, and Use. The finished signature is placed on the page, then moved and resized like any object.
-   - Ink is smooth, not jagged, and stored as vector strokes so it stays sharp at any zoom and in print.
-   - **Remember on this computer:** checked by default. It keeps the last signature in the browser's local storage, so the next time is one click. A "Forget my signature" control removes it. (Office computers may be shared, so this must be easy to turn off.)
+4. **Sign, from a saved signature library.** A "Sign" button opens "My signatures": the signatures saved in the app on this device, plus two ways to add a new one.
+   - **Draw one.** A drawing pad that works the same with a mouse, a trackpad (click-and-drag), a finger or a stylus (Pointer Events). The page must not scroll or zoom while drawing. Ink is smooth, not jagged, and kept as vector strokes so it stays sharp at any zoom and in print. Clear, then Save.
+   - **Upload one.** A photo or scan of a paper signature (PNG or JPG, from the phone camera or files). The app crops it to the ink and makes the paper background transparent, so it sits cleanly on the page and doesn't show as a white or grey box. Show a preview and let the user adjust the clean-up strength before saving. A PNG that is already transparent is kept as is.
+   - Saved signatures can be named (for example "Full signature" and "Initials") and deleted.
+   - Tap a saved signature to place it on the page, then move and resize it like any object. The same signature can be placed several times (for example initials on every page).
+   - Signatures are stored only on this device, in this browser. They are never uploaded. Clearing the browser's data, or using another device, means saving them again there. Office computers may be shared, so deleting a signature must be obvious and immediate.
 5. **Insert images.** PNG or JPG (a company stamp, logo or photo), placed, moved and resized with the aspect ratio kept. Transparent PNGs stay transparent.
 6. **Objects:** tick ✓, cross ✗, straight line, rectangle (outline), translucent highlighter, and a date stamp. The date stamp inserts today's date as editable text in DD/MM/YYYY format.
 7. **Edit what you added.** Select, move, resize, delete (Delete key and a button), and undo/redo (Ctrl+Z / Ctrl+Y and buttons). Only items added in this session can be changed. The original page content is never editable.
-8. **Download** the finished PDF. The filename is the original name plus `-signed` (or `-edited`). The original file is never modified.
+8. **Save** the finished PDF. The filename is the original name plus `-signed` (or `-edited`). The original file is never modified.
+   - On a computer, it downloads.
+   - On a phone, offer **Share** through the phone's share sheet (WhatsApp, email, Files, Drive) where the browser supports sharing files, and **Download** as well. iPhone Safari handles plain downloads awkwardly, so Share is the main path there.
+9. **Phone handling.** Open the PDF through the phone's file picker (Files, Drive, downloads). Pages fit the screen width. Pinch to zoom and scroll the document, but a drag that starts on an added item moves that item. Toolbars stay reachable with a thumb. Large documents must not crash the phone's browser (render pages lazily, at a resolution suited to the screen).
 
 ## Non-goals (v1)
 
@@ -40,7 +43,7 @@ We want one in-house tool where a staff member opens a PDF, adds what's needed (
 - Cryptographic or certified digital signatures, signing audit trails, or sending documents to other people to sign.
 - Storing documents on a server, document history, or sharing inside the app.
 - Merging, splitting, reordering, rotating or compressing pages.
-- Password-protected or encrypted PDFs. Detect these and show a clear "this file is password-protected; remove the password first" message.
+- PDFs that need a password to open. Detect these and show a clear "this file is password-protected; remove the password first" message. (Files that open freely but restrict editing are supported. See builder's calls.)
 - Sign-in. Nothing is stored server-side, so v1 is an open static site. Staff Portal single sign-on can come later.
 - Working offline (installable app). That's a later option.
 
@@ -72,16 +75,20 @@ We also considered editing existing text (cover-and-retype, or a commercial SDK 
 
 - Option 1, standalone in-browser editor.
 - Add text only. Existing text is never edited.
-- Users are office staff, desktop first. Finger signing on phones and touchscreens must work.
+- Users are office staff, on a computer or doing the whole job on a phone.
+- Signatures come from a saved library in the app (drawn or uploaded as an image), stored on the device.
 - Feature set as in Goals, including the objects list (tick, cross, line, rectangle, highlighter, date stamp).
 
 ## Builder's calls already made (can be revisited)
 
 - **Libraries:** `pdfjs-dist` (render pages, read text positions for snap-to-line, detect form fields); `pdf-lib` + `@pdf-lib/fontkit` (write the output, fill AcroForm fields, embed fonts and images, draw vector paths); `perfect-freehand` or `signature_pad` for smooth ink. All are permissively licensed.
 - **Font:** embed one Unicode sans font (for example Noto Sans, Regular and Bold) with subsetting, so accented and Nigerian-language letters render. Don't rely on the PDF standard fonts, which only cover Western European characters.
-- **Flatten on save:** all added items are drawn into the page content. Filled form fields are flattened too, so every viewer shows the same thing and the recipient can't move the signature.
+- **Flatten on save:** all added items are drawn into the page content. Form fields the user filled in are flattened, so every viewer shows the same thing and the recipient can't change them. **Fields left empty stay live and fillable** (including empty signature fields), so a document that needs a second signer or a manager's details still works for them. The AcroForm must remain valid after the filled fields are removed.
+- **Restriction-only encrypted PDFs** (they open without a password but carry an owner password that limits editing or printing) are common in supplier, bank and government paperwork and must be supported. Decrypt them in the browser before editing, for example with a WASM build of qpdf (Apache-2.0), loaded only when such a file is opened so the normal bundle stays small. Only PDFs that need a password to open are rejected.
 - **Coordinates:** keep added items in PDF page coordinates (points), not screen pixels, so zoom never shifts them. Handle page rotation and CropBox offsets.
-- **Signature storage:** vector strokes as JSON in `localStorage`, behind "Remember on this computer".
+- **Signature storage:** IndexedDB (drawn signatures as vector strokes; uploaded ones as the cleaned-up transparent PNG), not `localStorage`, which is too small for images. Ask the browser for persistent storage (`navigator.storage.persist()`) so the library isn't cleared silently.
+- **Uploaded signature clean-up:** in the browser, on a canvas. Convert to greyscale, threshold against the estimated paper colour, make everything lighter than the threshold transparent, keep the ink colour, crop to the ink's bounding box with a small margin, and cap the stored size (for example 1200 px wide).
+- **Tone marks:** v1 supports precomposed accented letters (ọ, ẹ, ṣ, é, à, and so on) via the embedded Unicode font. Stacked or combining tone marks (for example "Ọ̀") aren't positioned correctly by pdf-lib. That's a known v1 limit, and if staff need it, a text-shaping step (harfbuzzjs) can be added later. The user didn't raise it as a need.
 - **Existing digital signatures:** if the PDF already carries a cryptographic signature, warn that saving will invalidate it, and let the user continue.
 
 ## Left to the builder
@@ -89,6 +96,7 @@ We also considered editing existing text (cover-and-retype, or a commercial SDK 
 - Internal state model, component structure, and how undo/redo is implemented.
 - Exact toolbar layout and icons, the zoom steps, and text size presets.
 - How close a click must be to existing text to snap, and how the label's font size is estimated.
-- Large-file behaviour (render pages lazily). Aim to stay smooth for 50 pages / 20 MB on a typical office laptop.
+- Large-file behaviour (render pages lazily). Aim to stay smooth for 50 pages / 20 MB on a typical office laptop and a mid-range Android phone.
+- Test on real devices before calling it done: Chrome on Windows, Edge, Android Chrome and iPhone Safari.
 - Test approach. At minimum: automated tests for coordinate conversion (including rotated pages) and for generated output (text position, embedded font, flattened fields), plus a manual check that the output is correct in Adobe Reader and Chrome.
 - The Caddy config and how the static build reaches the server.
