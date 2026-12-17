@@ -23,7 +23,9 @@ async function mixed() {
   const sizes: [number, number][] = [A4, LETTER, [842, 595], A4, A4];
   sizes.forEach(([w, h], i) => {
     const p = doc.addPage([w, h]);
-    p.drawText(`Page ${i + 1}`, { x: 72, y: h - 100, size: 18, font });
+    // The /Rotate 90 page (index 3) needs its text turned 90 degrees in page space so it reads
+    // upright once the page is rotated; that is the case textLines must report as horizontal.
+    p.drawText(`Page ${i + 1}`, { x: 72, y: h - 100, size: 18, font, rotate: degrees(i === 3 ? 90 : 0) });
   });
   doc.getPage(3).setRotation(degrees(90));
   const cb = doc.getPage(4);
