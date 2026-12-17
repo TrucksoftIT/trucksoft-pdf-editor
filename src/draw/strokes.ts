@@ -15,6 +15,12 @@ export function strokeOutlinePath(points: StrokePoint[], width: number, tool: 'p
   const input = points.map((p) => [p.x, p.y, p.pressure]);
   const outline = getStroke(input, { size: width, ...(tool === 'pen' ? PEN : MARKER) });
   if (outline.length === 0) return '';
+  return outlineToPath(outline);
+}
+
+// Exported so signature ink serialises its outlines exactly like pen strokes do.
+export function outlineToPath(outline: number[][]): string {
+  if (outline.length === 0) return '';
   // Quadratic midpoint smoothing, the form perfect-freehand documents for SVG output.
   const d: string[] = [`M${f(outline[0][0])} ${f(outline[0][1])}`, 'Q'];
   for (let i = 0; i < outline.length; i++) {
