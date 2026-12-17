@@ -119,14 +119,16 @@ export function ItemLayer(p: Props) {
     // a moment later and commit waits for it, so a fast Enter still gets the snapped baseline.
     setDraft(base);
     const opened = base;
-    const job = p.snapLater(index, pt).then((snap) => {
+    // A failed snap just means no snap: swallow it, or commit would await a rejected promise and the
+    // typed text would be lost.
+    const job: Promise<void> = p.snapLater(index, pt).then((snap) => {
       const d = draftRef.current;
       if (!snap || !d || d.editId || d.x !== opened.x || d.baselineY !== opened.baselineY) return;
       setDraft({ ...d, baselineY: snap.baselineY, fontSize: d.sizeTouched ? d.fontSize : snap.fontSize });
-    });
-    pendingSnap.current = job.finally(() => {
+    }).catch(() => {}).then(() => {
       if (pendingSnap.current === job) pendingSnap.current = null;
     });
+    pendingSnap.current = job;
   }
 
   function placeMark(kind: 'tick' | 'cross', pt: Point) {

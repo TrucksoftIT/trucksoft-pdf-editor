@@ -242,3 +242,26 @@ test('a second finger landing mid-drag abandons the move', async ({ page }, info
   await tool(page, 'Undo').click();
   await expect(items(page)).toHaveCount(0);
 });
+
+test('on a 375x667 phone the pages keep at least 60% of the height for every tool', async ({ page }, info) => {
+  test.skip(!isTouch(info), 'phone layout');
+  await page.setViewportSize({ width: 375, height: 667 });
+  await open(page, 'label.pdf');
+  for (const name of ['Select', 'Text', 'Tick']) {
+    await tool(page, name).click();
+    const s = (await page.locator('.scroller').boundingBox())!;
+    expect(s.height, name).toBeGreaterThanOrEqual(0.6 * 667);
+  }
+});
+
+test('Enter still commits typed text when the snap data cannot be loaded', async ({ page }, info) => {
+  await page.route('**/textLines-*.js', (r) => r.abort());
+  await open(page, 'label.pdf');
+  await tool(page, 'Text').click();
+  const at = await toScreen(page, 147, 138);
+  await tapAt(page, info, at.x, at.y);
+  await page.locator('.draft input[type=text]').fill('Ada');
+  await page.keyboard.press('Enter');
+  await expect(items(page, 'text')).toHaveCount(1);
+  await expect(items(page, 'text')).toContainText('Ada');
+});

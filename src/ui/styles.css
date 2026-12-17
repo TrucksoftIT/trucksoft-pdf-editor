@@ -36,10 +36,14 @@ button:disabled { opacity: 0.4; }
 .toolbar { order: 1; display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 4px 8px; border-bottom: 1px solid #ddd; background: #f7f8fa; }
 .scroller { order: 2; }
 .tool-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.tool-row > * { flex: none; }
 .toolbar button { padding: 0 10px; }
 .toolbar button[aria-pressed='true'] { background: #1f5fd1; border-color: #1f5fd1; color: #fff; }
 .toolbar button.danger { border-color: #b00020; color: #b00020; }
 @media (max-width: 640px), (pointer: coarse) {
+  /* Two single-line rows that scroll sideways, so the pages keep most of a small screen. */
+  .toolbar { flex-direction: column; flex-wrap: nowrap; gap: 0; }
+  .tool-row { flex-wrap: nowrap; overflow-x: auto; }
   .toolbar { order: 3; border-bottom: 0; border-top: 1px solid #ddd; padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
 }
 
