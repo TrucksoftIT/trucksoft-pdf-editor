@@ -19,7 +19,9 @@ async function loadWithPdfJs(bytes: Uint8Array): Promise<PdfJsOutcome> {
   try {
     // pdf.js transfers (detaches) the buffer it is given; hand it a copy so
     // `bytes` stays intact for pdf-lib and for every later export.
-    const doc = await pdfjs.getDocument({ data: bytes.slice() }).promise;
+    const doc = await pdfjs.getDocument({ data: bytes.slice(), standardFontDataUrl: pdfjs.standardFontDataUrl,
+      // Recovery warnings on damaged files are noise for users and tests; real failures still reject.
+      verbosity: pdfjs.VerbosityLevel.ERRORS }).promise;
     return { doc };
   } catch (e) {
     const name = (e as { name?: string }).name;

@@ -1,6 +1,5 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import './pdf/pdfjs';
 import { App } from './ui/App';
 import './ui/styles.css';
 

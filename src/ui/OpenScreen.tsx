@@ -1,11 +1,12 @@
 import { useState, type DragEvent } from 'react';
 
 interface Props {
-  file: File | null;
   onFile: (file: File) => void;
+  message?: string;
+  busy?: boolean;
 }
 
-export function OpenScreen({ file, onFile }: Props) {
+export function OpenScreen({ onFile, message, busy }: Props) {
   const [over, setOver] = useState(false);
 
   function onDrop(e: DragEvent) {
@@ -36,10 +37,13 @@ export function OpenScreen({ file, onFile }: Props) {
           onChange={(e) => {
             const f = e.target.files?.[0];
             if (f) onFile(f);
+            // Clear it so choosing the same file again (after Cancel or an error) still fires change.
+            e.target.value = '';
           }}
         />
-        {file && <p className="picked">{file.name}</p>}
+        {busy && <p className="picked" role="status">Opening…</p>}
       </div>
+      {message && <p className="error" role="alert">{message}</p>}
       <p className="note">Your file stays on this device. Nothing is uploaded.</p>
     </main>
   );

@@ -4,9 +4,11 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: 'tests/e2e',
   webServer: {
-    command: 'npm run preview',
+    // Build first so e2e never runs against a stale dist/.
+    command: 'npm run build && npm run preview',
     url: 'http://localhost:4173',
     reuseExistingServer: !process.env.CI,
+    timeout: 120_000,
   },
   use: { baseURL: 'http://localhost:4173' },
   projects: [

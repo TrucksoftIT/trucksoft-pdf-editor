@@ -4,7 +4,7 @@ import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber } from 'pdf-lib';
 import { openPdf } from '../../src/pdf/open';
 import { pdfToView, viewToPdf } from '../../src/pdf/coords';
 import { exportPdf } from '../../src/pdf/export';
-import { OPS } from 'pdfjs-dist';
+import { OPS } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import type { Item, PageGeom } from '../../src/model/types';
 
 const read = (n: string) => new Uint8Array(readFileSync(`tests/fixtures/${n}`));
