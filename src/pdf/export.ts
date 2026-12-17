@@ -4,6 +4,7 @@ import { MARKER_OPACITY, MARKER_RGB, PEN_RGB } from '../model/types';
 import type { FieldValue, Item, PageGeom, Point } from '../model/types';
 import { viewToPdf } from './coords';
 import { stripUnsupportedChars } from './glyphs';
+import { applyFields } from './forms';
 import { strokeOutlinePath } from '../draw/strokes';
 
 export type ExportInput = {
@@ -106,7 +107,8 @@ export async function exportPdf(input: ExportInput): Promise<Uint8Array> {
   const pdf = await PDFDocument.load(input.bytes, { ignoreEncryption: false });
   pdf.registerFontkit(fontkit);
   const font = await pdf.embedFont(input.fontBytes, { subset: true });
-  // Task 6 hook: applyFields(pdf, input.fields, font) goes here, before items are drawn.
+  // Fill and flatten before drawing items so added content sits on top of the flattened values.
+  applyFields(pdf, input.fields, font);
 
   const images = new Map<Item, PDFImage>();
   for (const item of input.items) {
