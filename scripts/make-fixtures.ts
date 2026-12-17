@@ -18,6 +18,16 @@ async function label() {
   return doc.save();
 }
 
+// ZapfDingbats is a non-embedded standard font with no system substitute, so pdf.js must fetch its
+// glyph data from our own /standard_fonts/ (the privacy e2e proves that path stays same-origin).
+async function dingbats() {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedStandardFont(StandardFonts.ZapfDingbats);
+  const page = doc.addPage(A4);
+  page.drawText('\u2714 \u2718', { x: 72, y: 700, size: 24, font });
+  return doc.save();
+}
+
 async function mixed() {
   const doc = await PDFDocument.create();
   const font = await doc.embedStandardFont(StandardFonts.Helvetica);
@@ -152,6 +162,7 @@ async function rotatedPhoto() {
 const files: [string, () => Promise<Uint8Array>][] = [
   ['label.pdf', label],
   ['mixed.pdf', mixed],
+  ['dingbats.pdf', dingbats],
   ['form.pdf', form],
   ['signed.pdf', signed],
   ['restricted.pdf', restricted],

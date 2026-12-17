@@ -19,12 +19,23 @@ Use a PDF from Files (iPhone) or Drive (Android), plus a restricted PDF and a fo
 | Windows laptop | Chrome | trackpad | | |
 | Windows laptop | Edge | trackpad | | |
 
+## Post-deploy smoke test (on the real server, after every deploy)
+
+Do this on a computer, in Chrome, with the developer tools open (F12) on the Console and Network tabs.
+
+- [ ] Open the deployed address. The "Open a PDF" screen appears. Pass: the Console shows no red errors, and nothing mentioning "Content Security Policy".
+- [ ] Open a normal PDF, then reload the page and open a restricted (no-edit) PDF. Pass: both open and show their pages.
+- [ ] In the Network tab, check that these loaded with status 200 (not red, not blocked): the page's `.js` files, the `pdf.worker...mjs` file, and, for the restricted PDF, the `qpdf...wasm` file. Pass: every request is to the same address as the page, none to another site.
+- [ ] Run the two `curl -I` checks from the README deploy section. Pass: `.mjs` is `text/javascript` and `.wasm` is `application/wasm`.
+- [ ] Add some text, draw a signature, and Save. Pass: the file downloads and still shows no Console errors.
+
 ## Checklist (phones)
 
 Opening and viewing
 - [ ] Open a PDF from Files (iPhone) or Drive (Android) with the "Open a PDF" button.
 - [ ] Pinch zoom works on the page and the browser's own page does not zoom (Safari: the toolbar and header stay the same size).
 - [ ] One-finger scroll moves the document; the toolbar stays reachable at 375 px wide.
+- [ ] On iPhone Safari, open the deployed site with the Web Inspector attached (or, without a Mac, simply open a restricted PDF). Pass: the restricted PDF opens and there are no Content Security Policy errors. This proves Safari honours `'wasm-unsafe-eval'` and runs the WASM; if the restricted PDF fails to open on iPhone only, the policy is the first suspect.
 - [ ] A password-protected file shows the exact password message; a restricted (no-edit) file opens.
 
 Text and forms

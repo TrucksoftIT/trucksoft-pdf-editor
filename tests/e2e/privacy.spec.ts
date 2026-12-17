@@ -1,4 +1,5 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
+import { CSP } from '../../deploy/csp';
 import { drawAndPlaceSignature, isTouch, noShare, openFixture, strokeAcross, toolButton } from './helpers';
 
 const A4_W = 595;
@@ -19,6 +20,7 @@ async function watchCsp(page: Page) {
   page.on('console', (m) => {
     if (/content security policy|refused to/i.test(m.text())) messages.push(m.text());
   });
+  page.on('worker', (w) => w.on('console', (m) => /content security policy|refused to/i.test(m.text()) && messages.push(`worker: ${m.text()}`)));
   page.on('pageerror', (e) => messages.push(e.message));
   await page.addInitScript(() => {
     (window as unknown as { __csp: string[] }).__csp = [];
@@ -27,13 +29,11 @@ async function watchCsp(page: Page) {
   return async () => [...messages, ...(await page.evaluate(() => (window as unknown as { __csp: string[] }).__csp))];
 }
 
-function expectOwnOriginOnly(seen: { url: string; hasPdfBytes: boolean }[], origin: string) {
-  expect(seen.length).toBeGreaterThan(0);
-  for (const { url, hasPdfBytes } of seen) {
-    if (url.startsWith('data:') || url.startsWith('blob:')) continue;
-    expect(new URL(url).origin, url).toBe(origin);
-    expect(hasPdfBytes, `${url} carried PDF bytes`).toBe(false);
-  }
+// URLs that left our origin (data: and blob: never leave the browser) or carried PDF bytes.
+function offenders(seen: { url: string; hasPdfBytes: boolean }[], origin: string) {
+  return seen
+    .filter(({ url, hasPdfBytes }) => hasPdfBytes || !(url.startsWith('data:') || url.startsWith('blob:') || new URL(url).origin === origin))
+    .map((r) => r.url);
 }
 
 test('a full session (open, edit, both signature kinds, pen, marker, eraser, save) talks to nothing but our own origin', async ({ page, context, baseURL }, info) => {
@@ -86,10 +86,13 @@ test('a full session (open, edit, both signature kinds, pen, marker, eraser, sav
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   expect((await dl).suggestedFilename()).toBe('form-signed.pdf');
 
-  expectOwnOriginOnly(seen, baseURL!);
+  expect(seen.length).toBeGreaterThan(0);
+  expect(offenders(seen, baseURL!)).toEqual([]);
   // The export chunk and the embedded font load lazily at save time; prove they were exercised.
-  expect(seen.some((r) => /NotoSans-Regular\.ttf/.test(r.url))).toBe(true);
-  expect(seen.some((r) => /pdf\.worker/.test(r.url))).toBe(true);
+  // A chunk that never loaded cannot fail the same-origin check, so assert each one was fetched.
+  for (const re of [/NotoSans-Regular\.ttf/, /pdf\.worker/, /assets\/export-[^/]*\.js/]) {
+    expect(seen.map((r) => r.url).filter((u) => re.test(u)).length, String(re)).toBeGreaterThan(0);
+  }
   expect(await violations()).toEqual([]);
 });
 
@@ -98,14 +101,58 @@ test('opening a restricted PDF loads the qpdf WASM from our own origin only', as
   const violations = await watchCsp(page);
   await openFixture(page, 'restricted.pdf');
 
-  expectOwnOriginOnly(seen, baseURL!);
+  expect(seen.length).toBeGreaterThan(0);
+  expect(offenders(seen, baseURL!)).toEqual([]);
   expect(seen.some((r) => /\.wasm(\?|$)/.test(r.url))).toBe(true);
+  expect(await violations()).toEqual([]);
+});
+
+test('a PDF using a non-embedded standard font loads its glyph data from our own origin only', async ({ page, context, baseURL }) => {
+  const seen = recordRequests(context);
+  const violations = await watchCsp(page);
+  await openFixture(page, 'dingbats.pdf');
+  await expect.poll(() => seen.some((r) => /\/standard_fonts\/FoxitDingbats\.pfb/.test(r.url))).toBe(true);
+
+  expect(offenders(seen, baseURL!)).toEqual([]);
   expect(await violations()).toEqual([]);
 });
 
 test('the app is served with the documented Content-Security-Policy and cannot be framed', async ({ page }) => {
   const res = await page.goto('/');
-  const csp = res!.headers()['content-security-policy'];
-  expect(csp).toContain("default-src 'self'");
-  expect(csp).toContain("frame-ancestors 'none'");
+  // Exact match: a stale preview server or build with an older policy must fail here.
+  expect(res!.headers()['content-security-policy']).toBe(CSP);
+});
+
+// Negative control: proves the recorder and the violation watcher can actually fail. Without it, a
+// broken watcher would make the two tests above pass forever.
+const probe = () => {
+  // The worker reports its own violations back: a listener cannot be injected into pdf.js's worker.
+  const src = "addEventListener('securitypolicyviolation', (e) => postMessage('csp ' + e.violatedDirective)); fetch('https://example.invalid/w').catch(() => {})";
+  const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+  w.onmessage = (e) => (window as unknown as { __csp: string[] }).__csp.push(`worker ${e.data}`);
+  const img = new Image();
+  img.src = 'https://example.invalid/i.png';
+  document.body.append(img);
+  navigator.sendBeacon('https://example.invalid/b', 'x');
+};
+
+test('control: with the CSP on, a page image, a beacon and a worker fetch to another origin are all flagged', async ({ page }) => {
+  const violations = await watchCsp(page);
+  await page.goto('/');
+  await page.evaluate(probe);
+  await expect.poll(async () => (await violations()).join('\n')).toMatch(/img-src/);
+  await expect.poll(async () => (await violations()).join('\n')).toMatch(/connect-src/);
+  await expect.poll(async () => (await violations()).join('\n')).toMatch(/worker csp connect-src/);
+});
+
+test('control: with the CSP off, the request recorder itself catches the same three leaks', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ bypassCSP: true });
+  const seen = recordRequests(context);
+  const page = await context.newPage();
+  await page.goto('/');
+  await page.evaluate(probe);
+  await expect.poll(() => offenders(seen, baseURL!).join(' ')).toMatch(/example\.invalid\/i\.png/);
+  await expect.poll(() => offenders(seen, baseURL!).join(' ')).toMatch(/example\.invalid\/w/);
+  await expect.poll(() => offenders(seen, baseURL!).join(' ')).toMatch(/example\.invalid\/b/);
+  await context.close();
 });

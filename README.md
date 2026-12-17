@@ -32,6 +32,9 @@ npm run fixtures   # regenerate tests/fixtures (only needed when the generator c
 
 First e2e run on a machine: `npx playwright install chromium`.
 
+Stop any running `npm run preview` before `npm run e2e`: the suite reuses a server already on port
+4173, and a stale one would serve an old build or an old Content-Security-Policy.
+
 Before a release also run the checks in [`docs/manual-device-check.md`](docs/manual-device-check.md) on a
 real iPhone and Android phone.
 
@@ -45,7 +48,18 @@ the app still edits and saves, but cannot keep a signature library.
 
 IT deploys; no agent or developer script touches the server. Run `npm run build`, copy `dist/` to the
 site folder, and add `deploy/Caddyfile.snippet` to the Caddy configuration (it sets the CSP, SPA
-fallback and cache headers). Change the `root` path in the snippet to match the server.
+fallback, cache headers, and the `.mjs` and `.wasm` content types). Change the `root` path in the snippet
+to match the server.
+
+After deploying, check the two content types the app needs (replace the host with the real one):
+
+```sh
+curl -sI https://pdf.trucksoft.com.ng/assets/<file>.mjs  | grep -i content-type   # text/javascript
+curl -sI https://pdf.trucksoft.com.ng/assets/<file>.wasm | grep -i content-type   # application/wasm
+```
+
+(The file names carry a hash; take them from the page's network tab or from `dist/assets/`.) Then run the
+post-deploy smoke test in [`docs/manual-device-check.md`](docs/manual-device-check.md).
 
 ## Third-party code
 
