@@ -19,7 +19,7 @@ We want one in-house tool where a staff member opens a PDF, adds what's needed (
 1. **Open** a PDF from the computer (file picker or drag and drop). View every page, scroll, and zoom.
 2. **Add text** anywhere on a page.
    - Click a spot and a text box appears there with the cursor in it. Type. Drag it to adjust.
-   - Choose the size (preset list) and the colour (black or blue).
+   - Choose the size (preset list) and the colour (from the pen palette in goal 6a).
    - **Snap to the line:** when the click lands just after existing text on the same line (for example, right after "Full name:"), the new text's baseline lines up with that line, and its size defaults to roughly the size of the label. Read text positions from the page (pdf.js text content) to do this. If no text is nearby, place the text exactly where the user clicked.
 3. **Fill real form fields.** If the PDF has fillable fields (AcroForm text fields, checkboxes, dropdowns), show them as editable inputs in place, and write the values into the fields on save.
 4. **Sign, from a saved signature library.** A "Sign" button opens "My signatures": the signatures saved in the app on this device, plus two ways to add a new one.
@@ -29,7 +29,14 @@ We want one in-house tool where a staff member opens a PDF, adds what's needed (
    - Tap a saved signature to place it on the page, then move and resize it like any object. The same signature can be placed several times (for example initials on every page).
    - Signatures are stored only on this device, in this browser. They are never uploaded. Clearing the browser's data, or using another device, means saving them again there. Office computers may be shared, so deleting a signature must be obvious and immediate.
 5. **Insert images.** PNG or JPG (a company stamp, logo or photo), placed, moved and resized with the aspect ratio kept. Transparent PNGs stay transparent.
-6. **Objects:** tick ✓, cross ✗, straight line, rectangle (outline), translucent highlighter, and a date stamp. The date stamp inserts today's date as editable text in DD/MM/YYYY format.
+6. **Objects:** tick ✓, cross ✗, straight line, rectangle (outline), and a date stamp. All use the pen palette. The date stamp inserts today's date as editable text in DD/MM/YYYY format.
+6a. **Draw like Microsoft Edge's PDF reader.**
+   - **Pen:** freehand drawing with a mouse, trackpad, finger or stylus. 8 colours (black, dark blue, blue, red, green, orange, purple, grey) and 5 thicknesses. Lines are smoothed and kept as vectors, so they stay sharp when zoomed or printed.
+   - **Marker:** freehand and see-through (the text underneath stays readable). 5 colours (yellow, green, pink, light blue, orange) and 3 thicknesses. This replaces the box highlighter.
+   - **Eraser:** a stroke eraser like Edge's. Touching a pen or marker line removes that whole line. It erases only pen and marker lines. The original document and added text, signatures, images and objects are untouched by it (they're removed with Delete).
+   - The toolbar remembers the last colour and thickness used for pen and marker separately.
+   - **On phones and touchscreens**, while Pen, Marker or Eraser is active, one finger draws or erases, and two fingers scroll and pinch-zoom (as in Edge). With Select active, one finger scrolls.
+   - Each line drawn is one undo step, and each eraser drag (however many lines it removes) is one undo step.
 7. **Edit what you added.** Select, move, resize, delete (Delete key and a button), and undo/redo (Ctrl+Z / Ctrl+Y and buttons). Only items added in this session can be changed. The original page content is never editable.
 8. **Save** the finished PDF. The filename is the original name plus `-signed` (or `-edited`). The original file is never modified.
    - On a computer, it downloads.
@@ -77,7 +84,8 @@ We also considered editing existing text (cover-and-retype, or a commercial SDK 
 - Add text only. Existing text is never edited.
 - Users are office staff, on a computer or doing the whole job on a phone.
 - Signatures come from a saved library in the app (drawn or uploaded as an image), stored on the device.
-- Feature set as in Goals, including the objects list (tick, cross, line, rectangle, highlighter, date stamp).
+- Feature set as in Goals, including the objects list (tick, cross, line, rectangle, date stamp).
+- Edge-style Pen, Marker and stroke Eraser with colour palettes and thicknesses (goal 6a), added 2026-12-17 after the first approval and approved by the user.
 
 ## Builder's calls already made (can be revisited)
 

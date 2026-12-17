@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A static, in-browser PDF editor. Office staff open a PDF on a computer or a phone, add text (snapped next to labels like "Full name:"), fill form fields, place signatures from a saved on-device library (drawn or uploaded), images and simple marks, then download or share the finished PDF. Nothing is ever uploaded.
+**Goal:** A static, in-browser PDF editor. Office staff open a PDF on a computer or a phone, add text (snapped next to labels like "Full name:"), fill form fields, place signatures from a saved on-device library (drawn or uploaded), images and simple marks, draw with an Edge-style pen and marker and erase those lines, then download or share the finished PDF. Nothing is ever uploaded.
 
 **Architecture:** React + Vite + TypeScript single-page app, built to plain static files.
 - pdf.js renders pages and reads text and form-field positions.
@@ -21,7 +21,8 @@
 - Pin exact dependency versions in `package.json` (no `^`).
 - Never modify the user's original bytes. pdf.js transfers (detaches) the buffer it's given, so it always gets a copy.
 - What you see is what you get. The editor draws text with the same Noto Sans file the exporter embeds (CSS `@font-face` from `/fonts/NotoSans-Regular.ttf`), at the same point size and baseline.
-- Pen colours: `black` = rgb(0, 0, 0), `blue` = rgb(0.10, 0.25, 0.70). Highlighter = rgb(1, 0.92, 0.23) at opacity 0.35.
+- Pen palette (used by pen, text, ticks, crosses, lines, boxes, drawn signatures): `black` #000000, `darkBlue` #1B2A6B, `blue` #1F5FD1, `red` #D32F2F, `green` #2E7D32, `orange` #EF6C00, `purple` #6A1B9A, `grey` #616161. Pen thicknesses (pt): 1, 2, 3, 5, 8. Default: `blue`, 2.
+- Marker palette: `yellow` #FFEB3B, `green` #76FF03, `pink` #FF4FA3, `lightBlue` #4FC3F7, `orange` #FFA726, drawn at opacity 0.35 with blend mode Multiply. Marker thicknesses (pt): 8, 14, 20. Default: `yellow`, 14.
 - Date stamp format: `DD/MM/YYYY`.
 - Saved filename: original base name + `-signed.pdf` if any signature was placed, otherwise + `-edited.pdf`.
 - Message for PDFs that need a password to open (exact copy): "This file is password-protected. Remove the password first, then open it again."
@@ -57,6 +58,7 @@ trucksoft-pdf-editor/
   src/pdf/forms.ts                  read fields (pdf.js), fill + selective flatten (pdf-lib)
   src/pdf/glyphs.ts                 unsupported character check
   src/pdf/export.ts                 exportPdf
+  src/draw/strokes.ts               pen/marker outlines, eraser hit-testing
   src/signatures/ink.ts             strokes -> SVG paths
   src/signatures/cleanup.ts         photo -> transparent cropped PNG
   src/signatures/store.ts           IndexedDB library
@@ -103,7 +105,9 @@ trucksoft-pdf-editor/
   export type Point = { x: number; y: number };
   export type ViewRect = { x: number; y: number; w: number; h: number }; // view points, top-left origin
   export type PageGeom = { rotation: Rotation; box: { x: number; y: number; width: number; height: number } }; // box = CropBox, PDF user space
-  export type PenColor = 'black' | 'blue';
+  export type PenColor = 'black' | 'darkBlue' | 'blue' | 'red' | 'green' | 'orange' | 'purple' | 'grey';
+  export type MarkerColor = 'yellow' | 'green' | 'pink' | 'lightBlue' | 'orange';
+  export type StrokePoint = { x: number; y: number; pressure: number }; // view points
   export type InkData = { paths: string[]; box: { w: number; h: number } };
   export type Item =
     | { id: string; page: number; kind: 'text'; x: number; baselineY: number; fontSize: number; color: PenColor; text: string }
@@ -111,10 +115,14 @@ trucksoft-pdf-editor/
     | { id: string; page: number; kind: 'image'; rect: ViewRect; mime: 'image/png' | 'image/jpeg'; bytes: Uint8Array; isSignature: boolean }
     | { id: string; page: number; kind: 'tick' | 'cross' | 'rect'; rect: ViewRect; color: PenColor }
     | { id: string; page: number; kind: 'line'; from: Point; to: Point; color: PenColor }
-    | { id: string; page: number; kind: 'highlight'; rect: ViewRect };
+    | { id: string; page: number; kind: 'stroke'; tool: 'pen'; points: StrokePoint[]; width: number; color: PenColor }
+    | { id: string; page: number; kind: 'stroke'; tool: 'marker'; points: StrokePoint[]; width: number; color: MarkerColor };
   export type FieldValue = string | boolean;
   export type EditorState = { items: Item[]; fields: Record<string, FieldValue> };
-  export const PEN_RGB: Record<PenColor, [number, number, number]>;
+  export const PEN_RGB: Record<PenColor, [number, number, number]>;       // 0..1 per channel, from the Global Constraints hex values
+  export const MARKER_RGB: Record<MarkerColor, [number, number, number]>;
+  export const PEN_WIDTHS = [1, 2, 3, 5, 8]; export const MARKER_WIDTHS = [8, 14, 20];
+  export const MARKER_OPACITY = 0.35;
   export const TEXT_SIZES = [8, 10, 11, 12, 14, 16, 18, 24];
   ```
 - Produces (`coords.ts`): `viewSize(g: PageGeom): { w: number; h: number }`, `viewToPdf(p: Point, g: PageGeom): Point`, `pdfToView(p: Point, g: PageGeom): Point`.
@@ -219,8 +227,8 @@ trucksoft-pdf-editor/
 ### Task 5: Export engine (items, font, unsupported characters)
 
 **Files:**
-- Create: `src/pdf/export.ts`, `src/pdf/glyphs.ts`
-- Test: `tests/unit/export.test.ts`, `tests/unit/glyphs.test.ts`
+- Create: `src/pdf/export.ts`, `src/pdf/glyphs.ts`, `src/draw/strokes.ts`
+- Test: `tests/unit/export.test.ts`, `tests/unit/glyphs.test.ts`, `tests/unit/strokes.test.ts`
 
 **Interfaces:**
 - Consumes: `Item`, `PageGeom`, `PEN_RGB`, `viewToPdf`, `viewSize` (Task 2); `openPdf` (Task 3) in tests.
@@ -235,7 +243,13 @@ trucksoft-pdf-editor/
   - **text:** anchor = `(x, baselineY)`. Noto Sans embedded once per export with `subset: true`. If subset output fails the glyph test below, use `subset: false`.
   - **image** and **ink:** anchor = the rect's bottom-left in view space. Images use `drawImage` with width and height from the rect. Ink uses `drawSvgPath` per path, anchored at the rect's top-left, with `scale = rect.w / ink.box.w` and fill = pen colour.
   - **tick** and **cross:** vector paths (no font glyphs), stroke width = 0.12 × rect.h.
-  - **line:** `drawLine`, width 1.5. **rect:** outline, width 1.5. **highlight:** filled, highlighter colour, opacity 0.35, blend mode Multiply.
+  - **line:** `drawLine`, width 1.5. **rect:** outline, width 1.5.
+  - **stroke:** a filled outline path from `strokeOutlinePath`, drawn with `drawSvgPath` anchored at the converted view origin `(0, 0)` with scale 1, so path coordinates are view points. Pen colour is `PEN_RGB`. Marker colour is `MARKER_RGB` at `MARKER_OPACITY` with blend mode Multiply.
+- Also produces (`src/draw/strokes.ts`, shared by the editor in Task 12 so screen and PDF draw the identical shape):
+  ```ts
+  export function strokeOutlinePath(points: StrokePoint[], width: number, tool: 'pen' | 'marker'): string;
+  ```
+  It uses perfect-freehand `getStroke`. Pen: `{ size: width, thinning: 0.5, smoothing: 0.5, streamline: 0.5 }`. Marker: `{ size: width, thinning: 0, smoothing: 0.5, streamline: 0.5, simulatePressure: false }`, so a marker line has constant thickness. A single point gives a dot, not an empty path.
 
 - [ ] **Step 1: Write the failing tests.** For each, export, then read the output back with pdf.js.
   ```ts
@@ -248,14 +262,17 @@ trucksoft-pdf-editor/
     // read back: page n's item origin equals viewToPdf({x:100,y:100}, pages[n]) (±0.5), and page count is still 5
   });
   test('exporting twice from the same input gives identical page content', async () => { /* Review Focus 1 */ });
-  test('shapes, ink and a PNG image export without error and add drawing operators to the page', async () => { /* the content stream grows; the image XObject is present */ });
+  test('shapes, ink, a pen stroke, a marker stroke and a PNG image export without error', async () => { /* the content stream grows; the image XObject is present; an ExtGState with CA/ca 0.35 and BM /Multiply exists for the marker */ });
+  // strokes.test.ts
+  expect(strokeOutlinePath([{x:10,y:10,pressure:.5}], 4, 'pen')).not.toBe('');                 // a tap makes a dot
+  // marker outline of a straight horizontal 100-pt line, width 14: its bounding box height is 14 (±1)
   test('original bytes are unchanged after export', async () => { /* compare with a copy */ });
   // glyphs.test.ts
   expect(findUnsupportedChars('Ọlá ₦500 😀 😀', font)).toEqual(['😀']);
   ```
-- [ ] **Step 2:** Run `npm test -- export glyphs`. Expected: FAIL.
-- [ ] **Step 3:** Implement `exportPdf` and `findUnsupportedChars` (use `fontkit.create(fontBytes).hasGlyphForCodePoint`, iterating by code point). `exportPdf` strips unsupported characters from text before drawing. The UI warns first (Task 12), so this is only a safety net.
-- [ ] **Step 4:** Run `npm test -- export glyphs`. Expected: PASS.
+- [ ] **Step 2:** Run `npm test -- export glyphs strokes`. Expected: FAIL.
+- [ ] **Step 3:** Implement `strokeOutlinePath`, `exportPdf` and `findUnsupportedChars` (use `fontkit.create(fontBytes).hasGlyphForCodePoint`, iterating by code point). `exportPdf` strips unsupported characters from text before drawing. The UI warns first (Task 13), so this is only a safety net.
+- [ ] **Step 4:** Run `npm test -- export glyphs strokes`. Expected: PASS.
 - [ ] **Step 5:** Commit "Export added items into page content with an embedded Unicode font".
 
 ### Task 6: Form fields (read, fill, flatten only filled)
@@ -302,6 +319,7 @@ trucksoft-pdf-editor/
   ```ts
   export type Action =
     | { type: 'add'; item: Item } | { type: 'update'; id: string; patch: Partial<Item> } | { type: 'remove'; id: string }
+    | { type: 'removeMany'; ids: string[] }   // one undo step; an empty list is a no-op (no history entry)
     | { type: 'setField'; name: string; value: FieldValue } | { type: 'undo' } | { type: 'redo' } | { type: 'reset' };
   export type History = { past: EditorState[]; present: EditorState; future: EditorState[] };
   export function initialHistory(): History;
@@ -310,7 +328,7 @@ trucksoft-pdf-editor/
   ```
   The UI dispatches `update` once per gesture (on pointer-up), not on every move. A text item is only `add`ed once it has non-blank text. The live text box is UI state until then.
 
-- [ ] **Step 1: Write the failing tests:** add → undo → redo round trip; `update` after undo clears `future`; `add` of a text item with `text: '   '` returns the same history object (Review Focus 2); `update` that makes a text item blank removes it instead; history is capped at 100 past entries; `reset` empties everything.
+- [ ] **Step 1: Write the failing tests:** add → undo → redo round trip; `update` after undo clears `future`; `add` of a text item with `text: '   '` returns the same history object (Review Focus 2); `update` that makes a text item blank removes it instead; history is capped at 100 past entries; `reset` empties everything; `removeMany` of three ids is undone by a single `undo`, and `removeMany` with `[]` returns the same history object.
 - [ ] **Step 2:** Run `npm test -- history`. Expected: FAIL.
 - [ ] **Step 3:** Implement `historyReducer`.
 - [ ] **Step 4:** Run `npm test -- history`. Expected: PASS.
@@ -344,16 +362,16 @@ trucksoft-pdf-editor/
 ### Task 9: Items on the page (tools, select, move, resize, fields)
 
 **Files:**
-- Create: `src/ui/Toolbar.tsx`, `src/ui/ItemLayer.tsx`, `src/ui/ItemView.tsx`, `src/ui/TextDraft.tsx`, `src/ui/FieldLayer.tsx`
+- Create: `src/ui/Toolbar.tsx`, `src/ui/ItemLayer.tsx`, `src/ui/ItemView.tsx`, `src/ui/TextDraft.tsx`, `src/ui/FieldLayer.tsx`, `src/ui/ColorPicker.tsx`, `src/ui/WidthPicker.tsx`
 - Modify: `src/ui/Editor.tsx` (hold `useReducer(historyReducer)`, the active tool, the selection)
 - Test: `tests/e2e/items.spec.ts`
 
 **Interfaces:**
 - Consumes: `historyReducer`, `Action` (Task 7); `getTextLines`, `findSnapTarget` (Task 4); `getFormFields`, `FormField` (Task 6); `formatDate`, `TEXT_SIZES`, `PEN_RGB` (Task 2).
-- Produces: tools `select | text | date | tick | cross | line | rect | highlight`. Sign and image tools are added in Task 11. Items have `data-item-id` and `data-kind`, and the selected item has `data-selected`.
+- Produces: tools `select | text | date | tick | cross | line | rect`. Sign and image tools are added in Task 11, and pen, marker and eraser in Task 12. `<ColorPicker palette value onChange>` and `<WidthPicker widths value onChange>` are reused by Task 12. Items have `data-item-id` and `data-kind`, and the selected item has `data-selected`.
 - Behaviour:
-  - **Text** and **Date:** a tap on the page opens a `TextDraft` at the tap point. The baseline and size come from `findSnapTarget` when it matches, otherwise baseline = tap y and size 12. Date pre-fills `formatDate(new Date())`. Enter or blur with text dispatches `add`, and blank text dispatches nothing. Then the tool returns to `select`. The text is single-line, with a size dropdown (`TEXT_SIZES`) and a black/blue toggle.
-  - **Tick/cross:** tap places a 16×16 rect centred on the tap. **Line/rect/highlight:** drag draws.
+  - **Text** and **Date:** a tap on the page opens a `TextDraft` at the tap point. The baseline and size come from `findSnapTarget` when it matches, otherwise baseline = tap y and size 12. Date pre-fills `formatDate(new Date())`. Enter or blur with text dispatches `add`, and blank text dispatches nothing. Then the tool returns to `select`. The text is single-line, with a size dropdown (`TEXT_SIZES`) and the pen-palette `ColorPicker`.
+  - **Tick/cross:** tap places a 16×16 rect centred on the tap. **Line/rect:** drag draws. All use the pen palette.
   - **Selected items:** drag to move. Corner handles resize (images and ink keep their aspect ratio). There's a Delete button, and the Delete/Backspace key works when focus isn't in text. Double-click or double-tap on text edits it.
   - **Undo/redo:** buttons plus Ctrl+Z and Ctrl+Y / Ctrl+Shift+Z.
   - **Items and handles:** `touch-action: none`, so a drag on them moves the item and doesn't scroll. Touch handles are at least 44 px.
@@ -362,7 +380,7 @@ trucksoft-pdf-editor/
   - With `label.pdf` and the Text tool, tap 20 pt right of "Full name:" and type "Ada Obi" + Enter. The text item's baseline matches the label's within 1 px at the current zoom.
   - A tap that's typed into then abandoned leaves zero items (Review Focus 2, UI side).
   - Drag-moving an item changes its position, and Undo restores it.
-  - Place a tick, then a highlight by drag. Delete removes the selected one.
+  - Place a red tick, then a rectangle by drag. The tick's colour is red. Delete removes the selected one.
   - On `form.pdf`, typing into `fullName` and choosing `Kano` updates the inputs, and Undo reverts the last field change.
 - [ ] **Step 2:** Run `npm run e2e -- items`. Expected: FAIL.
 - [ ] **Step 3:** Implement the components.
@@ -376,10 +394,9 @@ trucksoft-pdf-editor/
 - Test: `tests/unit/ink.test.ts`, `tests/unit/cleanup.test.ts`
 
 **Interfaces:**
-- Consumes: `InkData` (Task 2).
+- Consumes: `InkData`, `StrokePoint` (Task 2).
 - Produces:
   ```ts
-  export type StrokePoint = { x: number; y: number; pressure: number };
   export function strokesToInk(strokes: StrokePoint[][], margin?: number /* default 4 */): InkData; // paths translated so the bounding box starts at (margin, margin)
   export function cleanupSignature(src: ImageData, strength: number /* 0..1 */): ImageData;      // transparent background, cropped to ink + 8 px
   export function imageFileToSignature(file: Blob, strength: number): Promise<{ png: Uint8Array; w: number; h: number }>; // browser only
@@ -407,7 +424,7 @@ trucksoft-pdf-editor/
   expect(alphaAt(out, 0, 0)).toBe(0); expect(alphaAt(out, 8 + 25, 8 + 5)).toBe(255);
   // already-transparent input is only cropped: the colours of the ink pixels are unchanged
   ```
-  The `imageFileToSignature` limits (12 MP sideways photo → upright, ≤ 1200 px wide, Review Focus 4) are covered in Task 13's e2e, using a fixture JPEG with EXIF orientation 6.
+  The `imageFileToSignature` limits (12 MP sideways photo → upright, ≤ 1200 px wide, Review Focus 4) are covered in Task 14's e2e, using a fixture JPEG with EXIF orientation 6.
 - [ ] **Step 2:** Run `npm test -- ink cleanup`. Expected: FAIL.
 - [ ] **Step 3:** Implement `strokesToInk`, `cleanupSignature`, `imageFileToSignature`, `DrawPad`.
 - [ ] **Step 4:** Run `npm test -- ink cleanup`. Expected: PASS.
@@ -452,7 +469,52 @@ trucksoft-pdf-editor/
 - [ ] **Step 4:** Run both. Expected: PASS.
 - [ ] **Step 5:** Commit "Add on-device signature library, upload and placement".
 
-### Task 12: Saving (download, share, warnings)
+### Task 12: Pen, marker and eraser (Edge-style drawing)
+
+**Files:**
+- Modify: `src/draw/strokes.ts` (add hit-testing), `src/ui/Toolbar.tsx` (Pen ▾, Marker ▾, Eraser), `src/ui/ItemLayer.tsx` (draw/erase capture layer, stroke rendering), `src/ui/usePinchZoom.ts` (two-finger pan in drawing modes)
+- Create: `src/ui/DrawLayer.tsx`
+- Test: `tests/unit/strokes.test.ts` (extend), `tests/e2e/draw.spec.ts`
+
+**Interfaces:**
+- Consumes: `strokeOutlinePath` (Task 5); `historyReducer` with `add` and `removeMany` (Task 7); `ColorPicker`, `WidthPicker` (Task 9); `PEN_RGB`, `MARKER_RGB`, `PEN_WIDTHS`, `MARKER_WIDTHS`, `MARKER_OPACITY`, `StrokePoint` (Task 2).
+- Produces:
+  ```ts
+  export function strokeHit(item: Extract<Item, { kind: 'stroke' }>, p: Point, radius: number): boolean; // distance from p to any segment of item.points <= item.width / 2 + radius
+  export function strokesHitByPath(items: Item[], page: number, path: Point[], radius: number): string[]; // ids of stroke items on that page touched by any point or segment of path
+  export const ERASER_RADIUS = 6; // view points, before zoom
+  ```
+- Behaviour:
+  - **Pen ▾ and Marker ▾:** tapping the tool selects it. Tapping it again (or the ▾) opens its palette (8 pen colours or 5 marker colours) and thicknesses. Each tool remembers its own last colour and thickness in `localStorage` (`pdfedit.pen`, `pdfedit.marker`), with defaults from Global Constraints.
+  - **Drawing:**
+    - `DrawLayer` covers the page overlay with `touch-action: none` while Pen, Marker or Eraser is active. Points are captured with Pointer Events (`setPointerCapture`, `getCoalescedEvents()`), in view points (screen ÷ zoom).
+    - A stroke in progress renders live with `strokeOutlinePath`. On pointer-up, dispatch one `add` with the `stroke` item.
+    - A pen's `e.pressure` is used. Mouse and touch use 0.5.
+    - Marker strokes render under text items and signatures on screen (z-order: marker < everything else) and at 0.35 opacity with `mix-blend-mode: multiply`, matching the export.
+  - **Eraser:** during a drag, strokes touched are hidden at once (preview). On pointer-up, one `removeMany` with all touched ids. A simple tap also erases what it touches. Only `stroke` items are erasable.
+  - **Touch:** in Pen, Marker or Eraser mode, a single touch pointer draws. When a second touch pointer arrives within the first 150 ms, or at any point, cancel the in-progress stroke (nothing is added) and hand both pointers to `usePinchZoom`, which pans by the midpoint movement and zooms by the distance change. A stylus or mouse always draws.
+  - Strokes are selectable with the Select tool (hit test with `strokeHit`) and can be moved or deleted like other items, but not resized.
+- [ ] **Step 1: Write the failing tests.**
+  ```ts
+  const s = { id: 's1', page: 0, kind: 'stroke', tool: 'pen', points: [{x:0,y:0,pressure:.5},{x:100,y:0,pressure:.5}], width: 2, color: 'blue' } as const;
+  expect(strokeHit(s, { x: 50, y: 6 }, 6)).toBe(true);     // 6 <= 1 + 6
+  expect(strokeHit(s, { x: 50, y: 8 }, 6)).toBe(false);
+  expect(strokeHit(s, { x: 110, y: 0 }, 6)).toBe(false);   // past the end
+  expect(strokesHitByPath([s, otherPageStroke, textItem], 0, [{x:50,y:-20},{x:50,y:20}], 6)).toEqual(['s1']); // a drag crossing the line between samples still hits
+  ```
+  `draw.spec.ts` (both projects; on mobile, use CDP touch events):
+  - Choose Pen, red, thickness 5, and drag across page 1: one `data-kind="stroke"` item appears. Undo removes it, and Redo brings it back.
+  - Choose Marker, yellow, and drag over "Full name:": the item's computed opacity is 0.35. (The exported marker's opacity is already pinned by Task 5's unit test.)
+  - Draw three pen lines, choose Eraser, and drag through two of them: one remains. A single Undo restores both.
+  - Eraser dragged over a text item and a signature leaves them in place.
+  - Reload the page and choose Pen: the last colour and thickness are still selected.
+  - Mobile only: in Pen mode, a two-finger drag scrolls the document and adds no stroke, and a pinch changes the page width.
+- [ ] **Step 2:** Run `npm test -- strokes` and `npm run e2e -- draw`. Expected: FAIL.
+- [ ] **Step 3:** Implement `strokeHit`, `strokesHitByPath` (point-to-segment distance, plus segment-to-segment distance between consecutive eraser samples so fast drags don't skip lines), `DrawLayer`, the toolbar menus, and the two-finger handover.
+- [ ] **Step 4:** Run both. Expected: PASS.
+- [ ] **Step 5:** Commit "Add Edge-style pen, marker and stroke eraser".
+
+### Task 13: Saving (download, share, warnings)
 
 **Files:**
 - Create: `src/save/deliver.ts`, `src/ui/SaveBar.tsx`
@@ -490,7 +552,7 @@ trucksoft-pdf-editor/
 - [ ] **Step 4:** Run both. Expected: PASS.
 - [ ] **Step 5:** Commit "Add saving with download, share sheet and warnings".
 
-### Task 13: Hardening, privacy check, deploy notes
+### Task 14: Hardening, privacy check, deploy notes
 
 **Files:**
 - Create: `tests/e2e/privacy.spec.ts`, `tests/e2e/photo.spec.ts`, `tests/fixtures/sig-sideways.jpg` (4000×3000, EXIF orientation 6, via `make-fixtures`), `deploy/Caddyfile.snippet`, `docs/manual-device-check.md`
@@ -502,7 +564,7 @@ trucksoft-pdf-editor/
   `Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self'; frame-ancestors 'none'`
   It also sets long cache headers for hashed `/assets/*` and `no-cache` for `index.html`.
 
-- [ ] **Step 1:** Write `privacy.spec.ts`. Record every request during the full flow (open `form.pdf`, fill, sign, upload a photo signature, save). Assert that every request URL has the app's origin, and that no request body contains the bytes `%PDF`.
+- [ ] **Step 1:** Write `privacy.spec.ts`. Record every request during the full flow (open `form.pdf`, fill, sign, upload a photo signature, draw with pen and marker, erase, save). Assert that every request URL has the app's origin, and that no request body contains the bytes `%PDF`.
 - [ ] **Step 2:** Write `photo.spec.ts` (Review Focus 4). The fixture's scribble is horizontal when the photo is viewed upright, so it's vertical in the stored pixels. Upload it as a signature, then assert:
   - the saved signature has `w > h` (it came out upright) and `w ≤ 1200`;
   - the step finishes in under 5 s on desktop.
@@ -511,6 +573,7 @@ trucksoft-pdf-editor/
   - Open from Files or Drive.
   - Pinch zoom.
   - Draw a signature with a finger without the page moving.
+  - Pen and marker with a finger. Two-finger scroll while the pen is on. Eraser.
   - Upload a camera photo.
   - Share to WhatsApp.
   - Open the result in Adobe Reader and in Chrome, and print one.
@@ -532,13 +595,14 @@ trucksoft-pdf-editor/
 | Fill form fields; flatten filled, keep blank live | 6, 9 |
 | Signature library: draw, upload + clean-up, name, delete, place repeatedly, on-device only, persistence | 10, 11 |
 | Images (transparent PNG kept) | 5, 11 |
-| Tick, cross, line, rectangle, highlighter, date stamp | 5, 9 |
-| Select, move, resize, delete, undo/redo | 7, 9 |
-| Save: name suffix, download, share on phones, original untouched | 3, 5, 12 |
-| Phone handling: picker, fit width, pinch, drag items, lazy render | 8, 9, 13 |
+| Tick, cross, line, rectangle, date stamp (pen palette) | 5, 9 |
+| Pen, marker (palettes, thicknesses, remembered), stroke eraser, two-finger scroll while drawing | 5, 12 |
+| Select, move, resize, delete, undo/redo (one step per line and per erase drag) | 7, 9, 12 |
+| Save: name suffix, download, share on phones, original untouched | 3, 5, 13 |
+| Phone handling: picker, fit width, pinch, drag items, lazy render | 8, 9, 12, 14 |
 | Restricted PDFs supported, password PDFs refused with message | 3, 8 |
 | Existing digital signature warning | 3, 8 |
 | Unicode font, accented names; tone-mark limit | 5 |
-| Nothing leaves the browser | Global Constraints, 13 |
-| WYSIWYG in Reader/Chrome/print | 5, 12, 13 (manual) |
-| Static hosting via Caddy, no running service | 13 |
+| Nothing leaves the browser | Global Constraints, 14 |
+| WYSIWYG in Reader/Chrome/print | 5, 12, 13, 14 (manual) |
+| Static hosting via Caddy, no running service | 14 |
