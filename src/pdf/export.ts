@@ -13,6 +13,8 @@ export type ExportInput = {
   pages: PageGeom[];
   items: Item[];
   fields: Record<string, FieldValue>;
+  // Text size (pt) each form field's input showed, so the filled value is drawn at that size.
+  fieldSizes?: Record<string, number>;
   fontBytes: Uint8Array;
 };
 
@@ -104,7 +106,7 @@ export async function exportPdf(input: ExportInput): Promise<Uint8Array> {
   pdf.registerFontkit(fontkit);
   const font = await pdf.embedFont(input.fontBytes, { subset: true });
   // Fill and flatten before drawing items so added content sits on top of the flattened values.
-  applyFields(pdf, input.fields, font, input.fontBytes);
+  applyFields(pdf, input.fields, font, input.fontBytes, input.fieldSizes);
 
   const images = new Map<Item, PDFImage>();
   for (const item of input.items) {
@@ -118,5 +120,8 @@ export async function exportPdf(input: ExportInput): Promise<Uint8Array> {
     if (!page || !geom) continue;
     drawItem(page, geom, item, font, input.fontBytes, images);
   }
-  return pdf.save();
+  // Filled fields already have Noto appearances and are flattened. Left on, pdf-lib would also redraw
+  // every untouched live field lacking an appearance in Helvetica: restyling it, and throwing on a
+  // value Helvetica cannot encode (such as "ọ"), failing a save that only added a tick.
+  return pdf.save({ updateFieldAppearances: false });
 }
