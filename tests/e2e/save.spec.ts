@@ -176,3 +176,95 @@ test('an emoji in a form field is named, then left out of the saved PDF', async 
   const pdf = await readPdf(await readFile((await (await dl).path())!));
   expect(pdf.items.some((i) => i.str.includes('Obi'))).toBe(true);
 });
+
+test('a filled form field is saved in the font and size its input showed', async ({ page }) => {
+  await noShare(page);
+  await openFixture(page, 'form.pdf');
+  const input = page.getByLabel('fullName', { exact: true });
+  await input.fill('Ada Obi');
+  await input.press('Tab');
+  const shown = await input.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return { px: parseFloat(s.fontSize), family: s.fontFamily, kerning: s.fontKerning };
+  });
+  expect(shown.family).toContain('Noto Sans');
+  expect(shown.kerning).toBe('none');
+  const z = (await page.locator('[data-page="0"]').boundingBox())!.width / A4_W;
+  const saved = await save(page);
+  const typed = (await readPdf(saved.bytes)).items.find((i) => i.str.includes('Ada'))!;
+  expect(Math.abs(Math.hypot(typed.transform[0], typed.transform[1]) - shown.px / z)).toBeLessThanOrEqual(0.5);
+});
+
+// What the browser has fetched so far, as resource-timing entries.
+const fetched = (page: Page) => page.evaluate(() => (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).map((e) => `${e.initiatorType} ${e.name}`));
+
+test('Save still works when, after opening, the app files can no longer be fetched (a redeploy)', async ({ page }, info) => {
+  await noShare(page);
+  await openFixture(page, 'label.pdf');
+  // The editor fetches the exporter and the font in the background as soon as it opens...
+  await expect.poll(async () => {
+    const f = await fetched(page);
+    return f.some((u) => /assets\/export-[^/]*\.js/.test(u)) && f.some((u) => /^fetch .*NotoSans-Regular\.ttf/.test(u));
+  }).toBe(true);
+  // ...and whatever those pull in after them: wait until nothing new arrives.
+  let last = -1;
+  await expect.poll(async () => {
+    const n = (await fetched(page)).length;
+    const settled = n === last;
+    last = n;
+    return settled;
+  }, { intervals: [500] }).toBe(true);
+  // The old build's files are gone from the server.
+  await page.route(/\/assets\/|\/fonts\//, (r) => r.abort());
+
+  await toolButton(page, 'Tick').click();
+  const b = (await page.locator('[data-page="0"]').boundingBox())!;
+  await tapAt(page, info, b.x + b.width / 2, b.y + 250);
+  await expect(page.locator('[data-item-id][data-kind="tick"]')).toHaveCount(1);
+  const saved = await save(page);
+  expect(saved.name).toBe('label-edited.pdf');
+  expect(saved.bytes.length).toBeGreaterThan(500);
+});
+
+test('a font that failed to load when the editor opened is fetched again at save', async ({ page }, info) => {
+  await noShare(page);
+  let blocked = true;
+  await page.route(/NotoSans-Regular\.ttf/, (r) => (blocked ? r.abort() : r.continue()));
+  const failed = page.waitForEvent('requestfailed', (r) => /NotoSans-Regular\.ttf/.test(r.url()) && r.resourceType() === 'fetch');
+  await openFixture(page, 'label.pdf');
+  await failed;
+  blocked = false;
+  await toolButton(page, 'Tick').click();
+  const b = (await page.locator('[data-page="0"]').boundingBox())!;
+  await tapAt(page, info, b.x + b.width / 2, b.y + 250);
+  const saved = await save(page);
+  expect(saved.name).toBe('label-edited.pdf');
+});
+
+test('a second tap on Share while the share sheet is opening is ignored', async ({ page }, info) => {
+  test.skip(!isTouch(info), 'computers download directly');
+  await page.addInitScript(() => {
+    const w = window as unknown as { __calls: number };
+    w.__calls = 0;
+    Object.defineProperty(Navigator.prototype, 'canShare', { value: () => true, configurable: true });
+    Object.defineProperty(Navigator.prototype, 'share', {
+      configurable: true,
+      value: async () => {
+        w.__calls++;
+        await new Promise((r) => setTimeout(r, 300));
+      },
+    });
+  });
+  await openFixture(page, 'label.pdf');
+  await addName(page, info, 'Ada Obi');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  const dlg = page.getByRole('dialog');
+  // Two taps in the same instant, before the app can re-render.
+  await dlg.getByRole('button', { name: 'Share' }).evaluate((b: HTMLElement) => {
+    b.click();
+    b.click();
+  });
+  await expect(dlg).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { __calls: number }).__calls)).toBe(1);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});

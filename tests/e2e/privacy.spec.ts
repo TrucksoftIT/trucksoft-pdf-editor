@@ -88,7 +88,7 @@ test('a full session (open, edit, both signature kinds, pen, marker, eraser, sav
 
   expect(seen.length).toBeGreaterThan(0);
   expect(offenders(seen, baseURL!)).toEqual([]);
-  // The export chunk and the embedded font load lazily at save time; prove they were exercised.
+  // The export chunk and the embedded font load in the background once the editor opens; prove they were fetched.
   // A chunk that never loaded cannot fail the same-origin check, so assert each one was fetched.
   for (const re of [/NotoSans-Regular\.ttf/, /pdf\.worker/, /assets\/export-[^/]*\.js/]) {
     expect(seen.map((r) => r.url).filter((u) => re.test(u)).length, String(re)).toBeGreaterThan(0);

@@ -62,11 +62,26 @@ export function usePinchZoom(ref: RefObject<HTMLElement | null>, handlers: Pinch
       }
     };
 
+    // A trackpad pinch reaches the page as wheel events with ctrlKey set (as does Ctrl + mouse wheel).
+    // Left alone the browser zooms the whole page, toolbar included; zoom the document instead.
+    // Non-passive, or preventDefault is ignored.
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      const px = e.deltaY * (e.deltaMode === 1 ? 16 : 1); // Firefox reports lines
+      // A mouse notch (~100 px) is one 1.25x step; a trackpad's many small deltas zoom smoothly.
+      const scale = Math.exp(-Math.max(-50, Math.min(50, px)) * 0.0045);
+      const r = el.getBoundingClientRect();
+      latest.current.onZoom(latest.current.getZoom() * scale, { x: e.clientX - r.left, y: e.clientY - r.top });
+    };
+
     el.addEventListener('touchstart', begin, { passive: true });
     el.addEventListener('touchmove', move, { passive: false });
     el.addEventListener('touchend', end);
     el.addEventListener('touchcancel', end);
+    el.addEventListener('wheel', wheel, { passive: false });
     return () => {
+      el.removeEventListener('wheel', wheel);
       el.removeEventListener('touchstart', begin);
       el.removeEventListener('touchmove', move);
       el.removeEventListener('touchend', end);

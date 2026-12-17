@@ -23,7 +23,18 @@ export function isPhoneLike(): boolean {
   return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 }
 
-// Fetched once, on the first save, so the font never costs anything until it is needed.
+// Both are started as soon as the editor opens (see SaveBar), not at the first save: a redeploy that
+// replaces the hashed files while someone is editing would otherwise leave Save fetching a chunk that
+// is gone. Each is fetched once; a failure is forgotten so the next call tries again.
+let exportJob: Promise<typeof import('../pdf/export')> | null = null;
+export function loadExporter(): Promise<typeof import('../pdf/export')> {
+  exportJob ??= import('../pdf/export').catch((e) => {
+    exportJob = null;
+    throw e;
+  });
+  return exportJob;
+}
+
 let fontJob: Promise<Uint8Array> | null = null;
 export function loadFontBytes(): Promise<Uint8Array> {
   fontJob ??= fetch(FONT_URL)

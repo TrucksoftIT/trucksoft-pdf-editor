@@ -1,8 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { OpenResult } from '../pdf/open';
 import type { EditorState } from '../model/types';
 import type { FormField } from '../pdf/forms';
-import { canShareFiles, collectText, downloadPdf, isPhoneLike, loadFontBytes, outputName, sharePdf } from '../save/deliver';
+import { canShareFiles, collectText, downloadPdf, isPhoneLike, loadExporter, loadFontBytes, outputName, sharePdf } from '../save/deliver';
 
 type Opened = Extract<OpenResult, { ok: true }>;
 
@@ -11,7 +11,7 @@ type Phase =
   | { kind: 'warn'; chars: string[]; font: Uint8Array }
   | { kind: 'saving' }
   // Sharing needs a fresh tap: iOS Safari rejects navigator.share once an await on a slow export has used up the gesture.
-  | { kind: 'ready'; bytes: Uint8Array; name: string; error?: string };
+  | { kind: 'ready'; bytes: Uint8Array; name: string; error?: string; sharing?: boolean };
 
 interface Props {
   open: Opened;
@@ -24,11 +24,27 @@ interface Props {
 
 const SAVE_ERROR = "We couldn't save this PDF. Please try again.";
 
+// The size each field's input showed; a name on several widgets uses its first one.
+function fieldSizes(fields: FormField[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const f of fields) if (!(f.name in out)) out[f.name] = f.fontSize;
+  return out;
+}
+
 export function SaveBar({ open, fileName, state, formFields, onSaved }: Props) {
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const [error, setError] = useState<string | null>(null);
   // The modal covers the editor while saving, so this is also the state the PDF is built from.
   const snapshot = useRef(state);
+  // A second tap while the share sheet is opening makes navigator.share reject with
+  // InvalidStateError, which would read as a false "Sharing didn't work".
+  const sharing = useRef(false);
+
+  useEffect(() => {
+    // Fetch what Save needs while the user edits; if this fails, the save itself tries again.
+    loadExporter().catch((e) => console.error('Preloading the exporter failed', e));
+    loadFontBytes().catch((e) => console.error('Preloading the font failed', e));
+  }, []);
 
   const busy = phase.kind === 'saving';
 
@@ -39,11 +55,12 @@ export function SaveBar({ open, fileName, state, formFields, onSaved }: Props) {
     setPhase({ kind: 'saving' });
     try {
       const font = await loadFontBytes();
-      const { findUnsupportedChars } = await import('../pdf/glyphs');
+      const { findUnsupportedChars } = await loadExporter();
       const chars = findUnsupportedChars(collectText(state.items, state.fields, new Set(formFields.filter((f) => f.type === 'text').map((f) => f.name))).join('\n'), font);
       if (chars.length > 0) setPhase({ kind: 'warn', chars, font });
       else await run(font);
-    } catch {
+    } catch (e) {
+      console.error('Save failed', e);
       fail();
     }
   }
@@ -56,9 +73,11 @@ export function SaveBar({ open, fileName, state, formFields, onSaved }: Props) {
   async function run(font: Uint8Array) {
     setPhase({ kind: 'saving' });
     try {
-      const { exportPdf } = await import('../pdf/export');
+      const { exportPdf } = await loadExporter();
       const snap = snapshot.current;
-      const bytes = await exportPdf({ bytes: open.bytes, pages: open.pages, items: snap.items, fields: snap.fields, fontBytes: font });
+      const bytes = await exportPdf({
+        bytes: open.bytes, pages: open.pages, items: snap.items, fields: snap.fields, fieldSizes: fieldSizes(formFields), fontBytes: font,
+      });
       const name = outputName(fileName, snap.items);
       if (isPhoneLike() && canShareFiles()) {
         setPhase({ kind: 'ready', bytes, name });
@@ -67,20 +86,29 @@ export function SaveBar({ open, fileName, state, formFields, onSaved }: Props) {
         onSaved(snap);
         setPhase({ kind: 'idle' });
       }
-    } catch {
+    } catch (e) {
+      console.error('Export failed', e);
       fail();
     }
   }
 
   async function share(p: Extract<Phase, { kind: 'ready' }>) {
+    if (sharing.current) return;
+    sharing.current = true;
+    setPhase({ ...p, error: undefined, sharing: true });
     try {
       const result = await sharePdf(p.bytes, p.name);
       if (result === 'shared') {
         onSaved(snapshot.current);
         setPhase({ kind: 'idle' });
+      } else {
+        setPhase({ ...p, error: undefined, sharing: false });
       }
-    } catch {
-      setPhase({ ...p, error: "Sharing didn't work. You can download the file instead." });
+    } catch (e) {
+      console.error('Sharing failed', e);
+      setPhase({ ...p, error: "Sharing didn't work. You can download the file instead.", sharing: false });
+    } finally {
+      sharing.current = false;
     }
   }
 
@@ -119,9 +147,10 @@ export function SaveBar({ open, fileName, state, formFields, onSaved }: Props) {
             <p id="ready-msg">Your PDF is ready: {phase.name}</p>
             {phase.error && <p className="error" role="alert">{phase.error}</p>}
             <div className="modal-actions">
-              <button type="button" onClick={() => setPhase({ kind: 'idle' })}>Close</button>
+              <button type="button" onClick={() => setPhase({ kind: 'idle' })} disabled={phase.sharing}>Close</button>
               <button
                 type="button"
+                disabled={phase.sharing}
                 onClick={() => {
                   downloadPdf(phase.bytes, phase.name);
                   onSaved(snapshot.current);
@@ -130,7 +159,7 @@ export function SaveBar({ open, fileName, state, formFields, onSaved }: Props) {
               >
                 Download
               </button>
-              <button type="button" className="primary" onClick={() => void share(phase)}>Share</button>
+              <button type="button" className="primary" onClick={() => void share(phase)} disabled={phase.sharing}>Share</button>
             </div>
           </div>
         </div>

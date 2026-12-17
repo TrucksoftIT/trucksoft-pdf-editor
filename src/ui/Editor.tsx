@@ -12,8 +12,10 @@ import { ItemLayer, type Snap } from './ItemLayer';
 import { FieldLayer } from './FieldLayer';
 import { SignatureSheet } from './SignatureSheet';
 import { SaveBar } from './SaveBar';
+import { DiscardDialog } from './DiscardDialog';
 import { usePlacement } from './usePlacement';
 import { loadMarker, loadPen, saveMarker, savePen, type MarkerStyle, type PenStyle } from './drawStyle';
+import { anchorAt, contentY, type Anchor } from './zoomAnchor';
 
 type Opened = Extract<OpenResult, { ok: true }>;
 
@@ -22,6 +24,7 @@ const MAX_ABS = 4;
 const STEP = 1.25;
 const GUTTER = 16;
 const PAD_TOP = 12;
+const PAGE_GAP = 12; // .pages gap in styles.css
 
 interface Props {
   open: Opened;
@@ -69,12 +72,13 @@ export function Editor({ open, fileName, onClose }: Props) {
   // same ratio and zooming never changes how the pages relate to each other.
   const [factor, setFactor] = useState(1);
   // Scroll fix-up to apply after the next layout so a pinch keeps its midpoint still.
-  // cx/cy are the content point under the anchor in fit-relative units (scroll position / factor), so
-  // the target is recomputed from scratch each step: a step clamped by a not-yet-tall-enough page
-  // would otherwise lose its scroll for good.
-  const anchor = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null);
-  const pinchContent = useRef<{ cx: number; cy: number } | null>(null);
+  // cx is the content x under the anchor in fit-relative units (scroll position / factor) and `at` the
+  // page + offset under it (see zoomAnchor), so the target is recomputed from scratch each step: a step
+  // clamped by a not-yet-tall-enough page would otherwise lose its scroll for good.
+  const anchor = useRef<{ x: number; y: number; cx: number; at: Anchor } | null>(null);
+  const pinchContent = useRef<{ cx: number; at: Anchor } | null>(null);
   const pinching = useRef(false);
+  const [confirmClose, setConfirmClose] = useState(false);
 
   const setScrollerEl = useCallback((el: HTMLDivElement | null) => {
     scrollerRef.current = el;
@@ -99,6 +103,8 @@ export function Editor({ open, fileName, onClose }: Props) {
   const fit1 = fitFor(0);
   const minF = Math.min(1, MIN_ABS / fit1);
   const maxF = Math.max(1, MAX_ABS / fit1);
+  // Each page's height at fit width: zoomAnchor needs them to find the page under a point.
+  const fitHeights = () => open.pages.map((g, i) => viewSize(g).h * fitFor(i));
 
   const zoomTo = (next: number, at?: { x: number; y: number }) => {
     const f = Math.min(maxF, Math.max(minF, next));
@@ -108,10 +114,10 @@ export function Editor({ open, fileName, onClose }: Props) {
       const y = at?.y ?? el.clientHeight / 2;
       let c = pinching.current ? pinchContent.current : null;
       if (!c) {
-        c = { cx: (el.scrollLeft + x - GUTTER) / factor, cy: (el.scrollTop + y - PAD_TOP) / factor };
+        c = { cx: (el.scrollLeft + x - GUTTER) / factor, at: anchorAt(el.scrollTop + y, fitHeights(), factor, PAD_TOP, PAGE_GAP) };
         if (pinching.current) pinchContent.current = c;
       }
-      anchor.current = { x, y, cx: c.cx, cy: c.cy };
+      anchor.current = { x, y, cx: c.cx, at: c.at };
     }
     setFactor(f);
   };
@@ -121,10 +127,9 @@ export function Editor({ open, fileName, onClose }: Props) {
     const el = scrollerRef.current;
     if (!a || !el) return;
     anchor.current = null;
-    // The gutter and top padding don't scale, so only the content beyond them does. Page gaps
-    // are ignored: a few px of drift per page above the pinch point.
+    // The gutter does not scale, so only the content beyond it does (pages are as wide as the widest).
     el.scrollLeft = a.cx * factor + GUTTER - a.x;
-    el.scrollTop = a.cy * factor + PAD_TOP - a.y;
+    el.scrollTop = contentY(a.at, fitHeights(), factor, PAD_TOP, PAGE_GAP) - a.y;
   }, [factor]);
 
   usePinchZoom(scrollerRef, {
@@ -147,7 +152,8 @@ export function Editor({ open, fileName, onClose }: Props) {
     import('../pdf/forms')
       .then((m) => m.getFormFields(open.doc, open.pages))
       .then((f) => live && setFormFields(f))
-      .catch(() => {}); // a PDF whose widgets cannot be read is still editable without form inputs
+      // A PDF whose widgets cannot be read is still editable without form inputs.
+      .catch((e) => console.error('Reading form fields failed', e));
     // Start the font early so the first text measures and draws with Noto Sans, not a fallback.
     void document.fonts?.load("12px 'Noto Sans'");
     return () => {
@@ -224,7 +230,9 @@ export function Editor({ open, fileName, onClose }: Props) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (sheet) return; // the open sheet owns the keyboard
+      // An open dialog owns the keyboard. SaveBar's dialogs live in their own component, so look for
+      // any modal on screen rather than track each one's state here.
+      if (sheet || confirmClose || document.querySelector('.modal-backdrop, .sheet-backdrop')) return;
       if (e.key === 'Escape') {
         if (!inTextControl(e.target)) setSelectedId(null);
         return;
@@ -245,7 +253,7 @@ export function Editor({ open, fileName, onClose }: Props) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selected, sheet]);
+  }, [selected, sheet, confirmClose]);
 
   return (
     <div className="editor">
@@ -255,7 +263,7 @@ export function Editor({ open, fileName, onClose }: Props) {
         <span className="zoom-pct" aria-live="polite">{Math.round(current * 100)}%</span>
         <button type="button" aria-label="Zoom in" onClick={() => zoomTo(factor * STEP)} disabled={factor >= maxF - 1e-6}>+</button>
         <SaveBar open={open} fileName={fileName} state={hist.present} formFields={formFields} onSaved={setSavedState} />
-        <button type="button" onClick={onClose}>Close</button>
+        <button type="button" onClick={() => (dirty ? setConfirmClose(true) : onClose())}>Close</button>
       </header>
       <Toolbar
         tool={tool}
@@ -335,6 +343,7 @@ export function Editor({ open, fileName, onClose }: Props) {
             ))}
         </div>
       </div>
+      {confirmClose && <DiscardDialog onKeep={() => setConfirmClose(false)} onDiscard={onClose} />}
       {sheet && (
         <SignatureSheet
           onClose={() => setSheet(null)}

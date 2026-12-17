@@ -15,6 +15,21 @@ describe('Content-Security-Policy', () => {
     expect(CSP).not.toMatch(/https?:|(?<!wasm-)unsafe-eval|\*/);
   });
 
+  it('a missing /assets file is a 404, not index.html, and the shell is always revalidated', () => {
+    const snippet = readFileSync('deploy/Caddyfile.snippet', 'utf8');
+    // A block runs to its closing brace on a line of its own ({path} has braces too).
+    const block = (head: string) => snippet.match(new RegExp(`\\t${head} \\{\\r?\\n([\\s\\S]*?)\\r?\\n\\t\\}`))?.[1] ?? '';
+    const assets = block('handle /assets/\\*');
+    expect(assets).toContain('file_server');
+    expect(assets).toContain('immutable');
+    expect(assets).not.toContain('try_files');
+    const fallback = block('handle');
+    expect(fallback).toContain('try_files {path} /index.html');
+    expect(fallback).toContain('Cache-Control "no-cache"');
+    // Exactly one SPA fallback, and it is the catch-all block above.
+    expect(snippet.match(/try_files/g)).toHaveLength(1);
+  });
+
   it('meta fallback drops frame-ancestors, which browsers ignore in <meta>', () => {
     expect(CSP_META).not.toContain('frame-ancestors');
     expect(CSP.startsWith(CSP_META)).toBe(true);

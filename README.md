@@ -51,6 +51,12 @@ site folder, and add `deploy/Caddyfile.snippet` to the Caddy configuration (it s
 fallback, cache headers, and the `.mjs` and `.wasm` content types). Change the `root` path in the snippet
 to match the server.
 
+When updating, copy the new files in first, `index.html` last, and only then remove old files from
+`assets/`. Someone with the editor already open is still running the old build, which loads some of
+its old `assets/` files later; deleting them first would break that session, and a new `index.html`
+that arrives before its `assets/` would load files that are not there yet. A missing `assets/` file
+is a plain 404 (never `index.html`), so a mistake shows up as an error rather than as a broken page.
+
 After deploying, check the two content types the app needs (replace the host with the real one):
 
 ```sh
