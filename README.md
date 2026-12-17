@@ -38,6 +38,26 @@ Stop any running `npm run preview` before `npm run e2e`: the suite reuses a serv
 Before a release also run the checks in [`docs/manual-device-check.md`](docs/manual-device-check.md) on a
 real iPhone and Android phone.
 
+## Install as an app
+
+The editor can be installed so it opens from its own icon and keeps working with no signal.
+
+- Chrome or Edge on a computer: open the site, then click the Install icon at the right end of the
+  address bar (or menu, then "Install TruckSoft PDF Editor").
+- Android (Chrome): menu, then "Add to Home screen" (or "Install app").
+- iPhone (Safari): tap Share, then "Add to Home Screen".
+
+After the first visit a short "Ready to work offline." message appears; from then on the app opens, edits
+and saves with no connection. When a new version has been deployed, a bar says "A new version is ready."
+Tap Reload when you have saved your work; it never reloads by itself. Only the app itself is stored on
+the device: PDFs and signatures are never cached by the service worker.
+
+IT: the service worker (`/sw.js`, plus the `/workbox-*.js` file beside it) and `/manifest.webmanifest`
+must be served with `Cache-Control: no-cache`, and the manifest as `application/manifest+json`.
+`deploy/Caddyfile.snippet` does both; a copy that caches `sw.js` leaves phones on an old version. The
+Content-Security-Policy needs no change. `npm run icons` regenerates the PNG icons in `public/icons/`
+from the brand mark (only needed if the mark changes).
+
 ## Browser support
 
 Current Safari on iPhone, Chrome on Android, and desktop Chrome and Edge. The

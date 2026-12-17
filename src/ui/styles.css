@@ -249,6 +249,11 @@ button svg { flex: none; }
 .field-row input[type='text'] { flex: 1; min-width: 0; min-height: 44px; font: inherit; font-size: 16px; color: var(--text); border: 1px solid var(--border-strong); border-radius: 10px; padding: 0 10px; }
 .field-row input[type='range'] { flex: 1; min-height: 44px; accent-color: var(--brand); }
 .upload-sig input[type='file'] { max-width: 100%; font-size: 1rem; }
+/* Update and offline messages float at the top, clear of the phone's bottom toolbar. */
+.pwa-bar { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 50; max-width: calc(100vw - 16px); display: flex; align-items: center; gap: 10px; padding: 4px 6px 4px 16px; border-radius: 999px; background: var(--text); color: #fff; font-size: 14px; box-shadow: 0 4px 16px rgba(16, 24, 40, 0.25); }
+.pwa-bar button.primary { min-height: 36px; }
+.pwa-bar .ib { color: #fff; width: 36px; height: 36px; font-size: 20px; }
+@media (hover: hover) { .pwa-bar .ib:hover:not(:disabled) { background: rgba(255, 255, 255, 0.15); color: #fff; } }
 .toast { position: sticky; bottom: 0; margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 4px 14px; border-radius: 999px; background: var(--text); color: #fff; }
 .toast button { background: transparent; color: #fff; border-color: rgba(255, 255, 255, 0.7); }
 @media (hover: hover) { .toast button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.12); } }

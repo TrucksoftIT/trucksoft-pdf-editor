@@ -30,6 +30,16 @@ describe('Content-Security-Policy', () => {
     expect(snippet.match(/try_files/g)).toHaveLength(1);
   });
 
+  it('the service worker and manifest are revalidated, never answered with index.html', () => {
+    const snippet = readFileSync('deploy/Caddyfile.snippet', 'utf8');
+    const pwa = snippet.match(/\thandle @pwa \{\r?\n([\s\S]*?)\r?\n\t\}/)?.[1] ?? '';
+    expect(snippet).toMatch(/@pwa path [^\r\n]*\/sw\.js[^\r\n]*\/manifest\.webmanifest/);
+    expect(pwa).toContain('Cache-Control "no-cache"');
+    expect(pwa).toContain('file_server');
+    expect(pwa).not.toContain('try_files');
+    expect(snippet).toMatch(/header @manifest Content-Type "application\/manifest\+json"/);
+  });
+
   it('meta fallback drops frame-ancestors, which browsers ignore in <meta>', () => {
     expect(CSP_META).not.toContain('frame-ancestors');
     expect(CSP.startsWith(CSP_META)).toBe(true);

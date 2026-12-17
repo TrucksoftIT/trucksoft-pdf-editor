@@ -29,6 +29,16 @@ Do this on a computer, in Chrome, with the developer tools open (F12) on the Con
 - [ ] Run the two `curl -I` checks from the README deploy section. Pass: `.mjs` is `text/javascript` and `.wasm` is `application/wasm`.
 - [ ] Add some text, draw a signature, and Save. Pass: the file downloads and still shows no Console errors.
 
+## Install and offline (phones and computers)
+
+Do this on the deployed site, once per release, on the iPhone and the Android phone, and in Chrome or Edge on Windows.
+
+- [ ] Open the site. Pass: after a few seconds a "Ready to work offline." message appears at the top and fades away by itself.
+- [ ] Install it: Android Chrome "Add to Home screen" or "Install app", iPhone Safari Share then "Add to Home Screen", Chrome or Edge the Install icon in the address bar. Pass: an icon with the coloured dots, named "PDF Editor", appears on the home screen or desktop, and opening it shows the editor with no browser address bar.
+- [ ] Switch on aeroplane mode (or turn Wi-Fi off), then close the app completely and open it from its icon. Pass: the "Open a PDF" screen appears.
+- [ ] Still offline, open a PDF, add some text, and Save. Pass: the file downloads or the share sheet opens, and the saved PDF shows the text. Open a restricted PDF as well: it opens too.
+- [ ] Back online, deploy a small change (IT), then open the app and wait a moment. Pass: "A new version is ready." with a Reload button appears and the page you were on is not reloaded by itself. Tap the cross: the bar goes away and your work is still there. Reload the app: the new version runs.
+
 ## Checklist (phones)
 
 Opening and viewing

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { OpenResult } from '../pdf/open';
 import { OpenScreen } from './OpenScreen';
 import { Editor } from './Editor';
+import { PwaStatus } from './PwaStatus';
 
 type Opened = Extract<OpenResult, { ok: true }>;
 
@@ -49,11 +50,19 @@ export function App() {
     setStage({ kind: 'open' });
   }
 
+  // Only the production build has a service worker; `vite dev` must stay untouched by it.
+  const pwa = import.meta.env.PROD ? <PwaStatus /> : null;
   if (stage.kind === 'editor') {
-    return <Editor key={stage.fileName} open={stage.opened} fileName={stage.fileName} onClose={() => backToOpen(stage.opened)} />;
+    return (
+      <>
+        <Editor key={stage.fileName} open={stage.opened} fileName={stage.fileName} onClose={() => backToOpen(stage.opened)} />
+        {pwa}
+      </>
+    );
   }
   return (
     <>
+      {pwa}
       <OpenScreen onFile={onFile} message={stage.kind === 'open' ? stage.message : undefined} busy={stage.kind === 'open' && stage.busy} />
       {stage.kind === 'confirm' && (
         <div className="modal-backdrop">
