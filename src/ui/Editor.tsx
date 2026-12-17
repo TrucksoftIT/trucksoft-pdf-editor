@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState }
 import type { OpenResult } from '../pdf/open';
 import { viewSize } from '../pdf/coords';
 import { historyReducer, initialHistory } from '../model/history';
-import type { PenColor, Point } from '../model/types';
+import type { Item, MarkerColor, PenColor, Point } from '../model/types';
 import type { FormField } from '../pdf/forms';
 import type { TextLine } from '../pdf/textLines';
 import { PageView } from './PageView';
@@ -12,6 +12,7 @@ import { ItemLayer, type Snap } from './ItemLayer';
 import { FieldLayer } from './FieldLayer';
 import { SignatureSheet } from './SignatureSheet';
 import { usePlacement } from './usePlacement';
+import { loadMarker, loadPen, saveMarker, savePen, type MarkerStyle, type PenStyle } from './drawStyle';
 
 type Opened = Extract<OpenResult, { ok: true }>;
 
@@ -36,6 +37,19 @@ export function Editor({ open, fileName, onClose }: Props) {
   const [tool, setTool] = useState<Tool>('select');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [color, setColor] = useState<PenColor>('black');
+  // Each drawing tool remembers its own last colour and thickness, across reloads.
+  const [pen, setPenState] = useState<PenStyle>(loadPen);
+  const [marker, setMarkerState] = useState<MarkerStyle>(loadMarker);
+  const setPen = (patch: Partial<PenStyle>) => {
+    const next = { ...pen, ...patch };
+    setPenState(next);
+    savePen(next);
+  };
+  const setMarker = (patch: Partial<MarkerStyle>) => {
+    const next = { ...marker, ...patch };
+    setMarkerState(next);
+    saveMarker(next);
+  };
   const [cancelEpoch, setCancelEpoch] = useState(0);
   const [formFields, setFormFields] = useState<FormField[]>([]);
   // The signature sheet; `field` is set when it was opened from a "Sign here" button.
@@ -176,7 +190,9 @@ export function Editor({ open, fileName, onClose }: Props) {
     },
   });
 
-  const penColoured = selected && selected.kind !== 'image' && selected.kind !== 'stroke' ? selected : null;
+  const isMarkerStroke = (i: Item | null): i is Extract<Item, { kind: 'stroke'; tool: 'marker' }> => i?.kind === 'stroke' && i.tool === 'marker';
+  const penColoured = selected && selected.kind !== 'image' && !isMarkerStroke(selected) ? selected : null;
+  const markerSelected = tool === 'select' && isMarkerStroke(selected) ? selected : null;
   const toolbarColor: PenColor | null =
     tool === 'select' ? penColoured?.color ?? null : tool === 'tick' || tool === 'cross' || tool === 'line' || tool === 'rect' ? color : null;
   const onColor = (c: PenColor) => {
@@ -237,6 +253,12 @@ export function Editor({ open, fileName, onClose }: Props) {
         onDelete={deleteSelected}
         color={toolbarColor}
         onColor={onColor}
+        markerColor={markerSelected?.color ?? null}
+        onMarkerColor={(c: MarkerColor) => markerSelected && dispatch({ type: 'update', id: markerSelected.id, patch: { color: c } })}
+        pen={pen}
+        marker={marker}
+        onPen={setPen}
+        onMarker={setMarker}
         onSign={() => setSheet({})}
         onImage={() => imageInput.current?.click()}
       />
@@ -284,6 +306,8 @@ export function Editor({ open, fileName, onClose }: Props) {
                   tool={tool}
                   color={color}
                   onColor={setColor}
+                  pen={pen}
+                  marker={marker}
                   selectedId={selected?.id ?? null}
                   onSelect={setSelectedId}
                   onTool={setTool}

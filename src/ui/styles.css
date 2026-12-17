@@ -40,10 +40,19 @@ button:disabled { opacity: 0.4; }
 .toolbar button { padding: 0 10px; }
 .toolbar button[aria-pressed='true'] { background: #1f5fd1; border-color: #1f5fd1; color: #fff; }
 .toolbar button.danger { border-color: #b00020; color: #b00020; }
+.tool-split { display: inline-flex; }
+.tool-split > button:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; display: inline-flex; align-items: center; gap: 6px; }
+.tool-split > .tool-more { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 0; padding: 0 8px; }
+.tool-dot { width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.45); }
+.tool-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+.tool-options { display: flex; align-items: center; gap: 4px; min-width: 0; }
 @media (max-width: 640px), (pointer: coarse) {
   /* Two single-line rows that scroll sideways, so the pages keep most of a small screen. */
   .toolbar { flex-direction: column; flex-wrap: nowrap; gap: 0; }
   .tool-row { flex-wrap: nowrap; overflow-x: auto; }
+  /* The action row does not scroll as a whole: Undo/Redo/Delete stay put and only the options beside them slide. */
+  .tool-row-actions { overflow: visible; }
+  .tool-options { flex: 1; overflow-x: auto; }
   .toolbar { order: 3; border-bottom: 0; border-top: 1px solid #ddd; padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
 }
 
@@ -65,6 +74,7 @@ button:disabled { opacity: 0.4; }
 .field-check input { width: 100%; height: 100%; margin: 0; accent-color: #1f5fd1; }
 .sign-here { width: 100%; height: 100%; min-height: 0; min-width: 0; padding: 0 4px; border: 2px dashed #1f5fd1; background: rgba(238, 243, 253, 0.95); color: #1f5fd1; font-weight: 600; font-size: 0.8rem; }
 
+.draw-layer { position: absolute; inset: 0; touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .hit { position: absolute; pointer-events: auto; touch-action: none; cursor: move; }
 .sel-outline { position: absolute; border: 1.5px dashed #1f5fd1; pointer-events: none; }
 .handle { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: auto; touch-action: none; cursor: nwse-resize; display: flex; align-items: center; justify-content: center; }

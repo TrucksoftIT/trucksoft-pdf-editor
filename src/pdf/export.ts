@@ -5,7 +5,7 @@ import type { FieldValue, Item, PageGeom, Point } from '../model/types';
 import { viewToPdf } from './coords';
 import { stripUnsupportedChars } from './glyphs';
 import { applyFields } from './forms';
-import { strokeOutlinePath } from '../draw/strokes';
+import { markersFirst, strokeOutlinePath } from '../draw/strokes';
 import { LINE_WIDTH, markPath, markStrokeWidth } from '../draw/marks';
 
 export type ExportInput = {
@@ -111,7 +111,8 @@ export async function exportPdf(input: ExportInput): Promise<Uint8Array> {
     if (item.kind === 'image') images.set(item, await (item.mime === 'image/png' ? pdf.embedPng(item.bytes) : pdf.embedJpg(item.bytes)));
   }
   const pdfPages = pdf.getPages();
-  for (const item of input.items) {
+  // Markers go first so they sit beneath text and signatures, as on screen.
+  for (const item of markersFirst(input.items)) {
     const page = pdfPages[item.page];
     const geom = input.pages[item.page];
     if (!page || !geom) continue;

@@ -3,7 +3,11 @@ import type { Action } from '../model/history';
 import type { Item, PenColor, Point, ViewRect } from '../model/types';
 import { formatDate } from '../lib/date';
 import { newId } from '../lib/id';
+import { markersFirst } from '../draw/strokes';
+import { DrawLayer } from './DrawLayer';
+import type { MarkerStyle, PenStyle } from './drawStyle';
 import { ItemView } from './ItemView';
+import { StrokeHit } from './StrokeHit';
 import { TextDraft, type Draft } from './TextDraft';
 import { handlePoint, handlesFor, itemBounds, movePatch, resizePatch, type Handle } from './itemGeometry';
 import type { Tool } from './Toolbar';
@@ -17,6 +21,8 @@ interface Props {
   items: Item[]; // this page's items, in z-order
   tool: Tool;
   color: PenColor;
+  pen: PenStyle;
+  marker: MarkerStyle;
   onColor: (c: PenColor) => void;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
@@ -60,6 +66,10 @@ export function ItemLayer(p: Props) {
   const drawRef = useRef<Draw | null>(null);
   const drewAt = useRef(-Infinity);
   const [drawing, setDrawing] = useState<Item | null>(null);
+  // Pen/marker stroke in progress, and the strokes the eraser is currently over.
+  const [live, setLive] = useState<Item | null>(null);
+  const [erasing, setErasing] = useState<Set<string> | null>(null);
+  const onErasing = (ids: string[] | null) => setErasing(ids && ids.length ? new Set(ids) : null);
   const lastClick = useRef<{ id: string; t: number } | null>(null);
   // A drag ends in a click on the item; that click must not count towards a double-tap.
   const suppressClick = useRef(false);
@@ -289,6 +299,10 @@ export function ItemLayer(p: Props) {
   const selecting = tool === 'select';
   const creating = tool !== 'select';
   const drawingTool = tool === 'line' || tool === 'rect';
+  const freehand = tool === 'pen' || tool === 'marker' || tool === 'eraser';
+  // Markers sit beneath everything else, like a highlighter, on screen and in the export.
+  const ordered = markersFirst(p.items);
+  const liveMarker = live?.kind === 'stroke' && live.tool === 'marker';
   const minHit = coarse() ? 44 : 20;
   // Grab area in screen px: at least a finger wide, centred on the item. A line is a rotated strip
   // along its length, because its bounding box is mostly empty.
@@ -312,12 +326,14 @@ export function ItemLayer(p: Props) {
   const sel = selected && selecting ? shown(selected) : null;
   const selBounds = sel ? itemBounds(sel, widthOf(sel)) : null;
   const editing = draft?.editId;
+  // A stroke's bounds are its centre line; the outline must enclose the ink, and a straight line has no height.
+  const outlinePad = sel?.kind === 'stroke' ? sel.width / 2 + 2 : 0;
 
   return (
     <div
       ref={rootRef}
       className="item-layer"
-      style={{ pointerEvents: creating ? 'auto' : 'none', touchAction: drawingTool ? 'none' : 'pan-x pan-y', cursor: creating ? 'crosshair' : undefined }}
+      style={{ pointerEvents: creating ? 'auto' : 'none', touchAction: drawingTool || freehand ? 'none' : 'pan-x pan-y', cursor: creating ? 'crosshair' : undefined }}
       onClick={onRootClick}
       onPointerDown={drawingTool ? onDrawDown : undefined}
       onPointerMove={drawingTool ? onDrawMove : undefined}
@@ -331,23 +347,33 @@ export function ItemLayer(p: Props) {
         height={size.h * zoom}
         style={{ position: 'absolute', left: 0, top: 0, pointerEvents: 'none' }}
       >
-        {p.items.map((it) => (
-          <ItemView key={it.id} item={shown(it)} selected={it.id === selectedId} hidden={it.id === editing} />
+        {live && liveMarker && <ItemView item={live} selected={false} />}
+        {ordered.map((it) => (
+          <ItemView key={it.id} item={shown(it)} selected={it.id === selectedId} hidden={it.id === editing} erasing={erasing?.has(it.id)} />
         ))}
+        {live && !liveMarker && <ItemView item={live} selected={false} />}
         {drawing && <ItemView item={drawing} selected={false} />}
       </svg>
 
       {selecting &&
-        p.items.map((it) => it.id !== editing && (
-          <div key={it.id} className="hit" data-hit={it.id} style={hitStyle(shown(it))} {...hitHandlers(it)} />
-        ))}
+        ordered.map((it) => {
+          if (it.id === editing) return null;
+          const shownItem = shown(it);
+          if (shownItem.kind === 'stroke') {
+            return <StrokeHit key={it.id} className="hit" data-hit={it.id} item={shownItem} zoom={zoom} minHit={minHit} {...hitHandlers(it)} />;
+          }
+          return <div key={it.id} className="hit" data-hit={it.id} style={hitStyle(shownItem)} {...hitHandlers(it)} />;
+        })}
 
       {sel && selBounds && !editing && (
         <>
           {sel.kind !== 'line' && (
             <div
               className="sel-outline"
-              style={{ left: selBounds.x * zoom, top: selBounds.y * zoom, width: selBounds.w * zoom, height: selBounds.h * zoom }}
+              style={{
+                left: (selBounds.x - outlinePad) * zoom, top: (selBounds.y - outlinePad) * zoom,
+                width: (selBounds.w + 2 * outlinePad) * zoom, height: (selBounds.h + 2 * outlinePad) * zoom,
+              }}
             />
           )}
           {handlesFor(sel).map((h) => {
@@ -364,6 +390,22 @@ export function ItemLayer(p: Props) {
             );
           })}
         </>
+      )}
+
+      {freehand && (
+        <DrawLayer
+          page={index}
+          zoom={zoom}
+          size={size}
+          tool={tool as 'pen' | 'marker' | 'eraser'}
+          pen={p.pen}
+          marker={p.marker}
+          items={p.items}
+          dispatch={p.dispatch}
+          cancelEpoch={p.cancelEpoch}
+          onLive={setLive}
+          onErasing={onErasing}
+        />
       )}
 
       {draft && (

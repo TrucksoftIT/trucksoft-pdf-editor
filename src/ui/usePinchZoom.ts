@@ -13,7 +13,9 @@ interface PinchHandlers {
 // Touch events, not pointer events: with `touch-action: pan-x pan-y` the browser
 // claims a moving gesture for native scrolling and fires pointercancel, so
 // pointer events never deliver a two-finger move. Non-passive touchmove +
-// preventDefault is what stops the native scroll once a second finger is down.
+// preventDefault is what stops the native scroll once a second finger is down. That also means two
+// fingers no longer scroll by themselves (in a drawing mode the layer's `touch-action: none`
+// never allowed it), so the midpoint's movement is applied to the scroller here.
 export function usePinchZoom(ref: RefObject<HTMLElement | null>, handlers: PinchHandlers) {
   const latest = useRef(handlers);
   latest.current = handlers;
@@ -21,7 +23,7 @@ export function usePinchZoom(ref: RefObject<HTMLElement | null>, handlers: Pinch
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    let start: { dist: number; zoom: number } | null = null;
+    let start: { dist: number; zoom: number; mid: { x: number; y: number } } | null = null;
 
     const measure = (e: TouchEvent) => {
       const a = e.touches[0];
@@ -34,13 +36,19 @@ export function usePinchZoom(ref: RefObject<HTMLElement | null>, handlers: Pinch
     };
     const begin = (e: TouchEvent) => {
       if (e.touches.length !== 2) return;
-      start = { dist: measure(e).dist, zoom: latest.current.getZoom() };
+      const m = measure(e);
+      start = { dist: m.dist, zoom: latest.current.getZoom(), mid: m.mid };
       latest.current.onPinchStart?.();
     };
     const move = (e: TouchEvent) => {
       if (e.touches.length !== 2 || !start) return;
       e.preventDefault();
       const m = measure(e);
+      // Pan first: a zoom that follows re-anchors the scroll to the midpoint itself, so the two agree,
+      // and a pure pan (distance unchanged) still moves.
+      el.scrollLeft -= m.mid.x - start.mid.x;
+      el.scrollTop -= m.mid.y - start.mid.y;
+      start.mid = m.mid;
       latest.current.onZoom(start.zoom * (m.dist / start.dist), m.mid);
     };
     const end = (e: TouchEvent) => {

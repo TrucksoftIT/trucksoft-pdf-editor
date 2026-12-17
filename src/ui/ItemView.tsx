@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { MARKER_OPACITY, MARKER_RGB, PEN_RGB, type Item } from '../model/types';
 import { LINE_WIDTH, markPath, markStrokeWidth } from '../draw/marks';
 import { strokeOutlinePath } from '../draw/strokes';
@@ -11,6 +11,8 @@ interface Props {
   selected: boolean;
   // The item is being edited in a text draft; it must not draw twice.
   hidden?: boolean;
+  // The eraser is about to remove this stroke: show it faded until the gesture ends.
+  erasing?: boolean;
 }
 
 function useObjectUrl(bytes: Uint8Array, mime: string): string | undefined {
@@ -67,19 +69,22 @@ function Shape({ item }: { item: Item }) {
       const d = strokeOutlinePath(item.points, item.width, item.tool);
       if (!d) return null;
       if (item.tool === 'pen') return <path d={d} fill={cssRgb(PEN_RGB[item.color])} />;
-      // Multiply keeps the page's text readable through the marker, as in the exported PDF.
-      return <path d={d} fill={cssRgb(MARKER_RGB[item.color])} opacity={MARKER_OPACITY} style={{ mixBlendMode: 'multiply' }} />;
+      // Opacity and Multiply sit on the item's own group (see ItemView), so they apply to the item as a whole.
+      return <path d={d} fill={cssRgb(MARKER_RGB[item.color])} />;
     }
   }
 }
 
 // Display only. Grabbing is done by HTML hit areas in ItemLayer: touch-action is not reliably
 // honoured on SVG shapes, and without it a one-finger drag on an item would scroll the page.
-export function ItemView({ item, selected, hidden }: Props) {
+// Memoised because a stroke in progress re-renders the layer on every pointer move, and each
+// finished stroke would otherwise recompute its outline each time.
+export const ItemView = memo(function ItemView({ item, selected, hidden, erasing }: Props) {
   const data: Record<string, string | number | undefined> = {
     'data-item-id': item.id,
     'data-kind': item.kind,
     'data-selected': selected ? 'true' : undefined,
+    'data-erasing': erasing ? 'true' : undefined,
   };
   if (item.kind === 'text') {
     data['data-baseline'] = item.baselineY;
@@ -87,9 +92,12 @@ export function ItemView({ item, selected, hidden }: Props) {
     data['data-font-size'] = item.fontSize;
   }
   if ('color' in item) data['data-color'] = item.color;
+  const marker = item.kind === 'stroke' && item.tool === 'marker';
+  // Multiply keeps the page's text readable through a marker, as in the exported PDF.
+  const opacity = (marker ? MARKER_OPACITY : 1) * (erasing ? 0.3 : 1);
   return (
-    <g {...data} style={{ display: hidden ? 'none' : undefined }}>
+    <g {...data} style={{ display: hidden ? 'none' : undefined, opacity: opacity === 1 ? undefined : opacity, mixBlendMode: marker ? 'multiply' : undefined }}>
       <Shape item={item} />
     </g>
   );
-}
+});
