@@ -18,10 +18,10 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { MARKER_RGB, MARKER_WIDTHS, PEN_RGB, PEN_WIDTHS, type MarkerColor, type PenColor } from '../model/types';
+import { MARKER_RGB, MARKER_WIDTHS, PEN_RGB, PEN_WIDTHS, type BoxColor, type MarkerColor, type PenColor } from '../model/types';
 import { cssRgb } from '../lib/color';
 import { ColorPicker } from './ColorPicker';
-import { FillPicker } from './FillPicker';
+import { BoxColorPicker } from './BoxColorPicker';
 import { WidthPicker } from './WidthPicker';
 import { IconButton } from './IconButton';
 import { PHONE_LAYOUT, useMediaQuery } from './useMediaQuery';
@@ -88,9 +88,13 @@ interface Props {
   // Colour shown only when it means something: a mark tool is active or a coloured item is selected.
   color: PenColor | null;
   onColor: (c: PenColor) => void;
-  // A box's fill (null = no fill); undefined when neither the Box tool nor a box is in use.
-  fill?: PenColor | null;
-  onFill: (c: PenColor | null) => void;
+  // A box's outline and fill (null = none); undefined when neither the Box tool nor a box is in use.
+  // They replace the plain colour picker, since a box's colours can also be white or absent.
+  boxOutline?: BoxColor | null;
+  onBoxOutline: (c: BoxColor | null) => void;
+  fill?: BoxColor | null;
+  onFill: (c: BoxColor | null) => void;
+  boxNote?: string | null;
   // Set while a marker stroke is selected: it has its own palette.
   markerColor: MarkerColor | null;
   onMarkerColor: (c: MarkerColor) => void;
@@ -198,13 +202,16 @@ export function Toolbar(p: Props) {
     );
   } else if (p.markerColor) {
     options = <ColorPicker palette={MARKER_RGB} value={p.markerColor} onChange={p.onMarkerColor} />;
-  } else if (p.color) {
+  } else if (p.boxOutline !== undefined && p.fill !== undefined) {
     options = (
       <>
-        <ColorPicker palette={PEN_RGB} value={p.color} onChange={p.onColor} />
-        {p.fill !== undefined && <FillPicker value={p.fill} onChange={p.onFill} />}
+        <BoxColorPicker part="Outline" className="box-colors" value={p.boxOutline} onChange={p.onBoxOutline} />
+        <BoxColorPicker part="Fill" className="box-colors" value={p.fill} onChange={p.onFill} />
+        {p.boxNote && <span className="box-note" role="status">{p.boxNote}</span>}
       </>
     );
+  } else if (p.color) {
+    options = <ColorPicker palette={PEN_RGB} value={p.color} onChange={p.onColor} />;
   }
 
   const undo = (tip: string) => (

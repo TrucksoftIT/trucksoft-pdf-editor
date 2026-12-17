@@ -4,6 +4,8 @@ export type ViewRect = { x: number; y: number; w: number; h: number }; // view p
 // box = CropBox in PDF user space (the visible page area, which may be offset from the origin)
 export type PageGeom = { rotation: Rotation; box: { x: number; y: number; width: number; height: number } };
 export type PenColor = 'black' | 'darkBlue' | 'blue' | 'red' | 'green' | 'orange' | 'purple' | 'grey';
+// Boxes (only) may also be white, e.g. to blank out something on the page.
+export type BoxColor = PenColor | 'white';
 export type MarkerColor = 'yellow' | 'green' | 'pink' | 'lightBlue' | 'orange';
 export type StrokePoint = { x: number; y: number; pressure: number }; // view points
 export type InkData = { paths: string[]; box: { w: number; h: number } };
@@ -13,8 +15,9 @@ export type Item =
   | { id: string; page: number; kind: 'ink'; rect: ViewRect; ink: InkData; color: PenColor; isSignature: true }
   | { id: string; page: number; kind: 'image'; rect: ViewRect; mime: 'image/png' | 'image/jpeg'; bytes: Uint8Array; isSignature: boolean }
   | { id: string; page: number; kind: 'tick' | 'cross'; rect: ViewRect; color: PenColor }
-  // fill absent or null = an empty box (outline only), as boxes were before fills existed.
-  | { id: string; page: number; kind: 'rect'; rect: ViewRect; color: PenColor; fill?: PenColor | null }
+  // `color` is the outline (null = none); fill absent or null = an empty box (outline only), as boxes
+  // were before fills existed. The editor keeps at least one of the two set.
+  | { id: string; page: number; kind: 'rect'; rect: ViewRect; color: BoxColor | null; fill?: BoxColor | null }
   | { id: string; page: number; kind: 'line'; from: Point; to: Point; color: PenColor }
   | { id: string; page: number; kind: 'stroke'; tool: 'pen'; points: StrokePoint[]; width: number; color: PenColor }
   | { id: string; page: number; kind: 'stroke'; tool: 'marker'; points: StrokePoint[]; width: number; color: MarkerColor };
@@ -38,6 +41,8 @@ export const PEN_RGB: Record<PenColor, [number, number, number]> = {
   purple: rgb(0x6a1b9a),
   grey: rgb(0x616161),
 };
+
+export const BOX_RGB: Record<BoxColor, [number, number, number]> = { ...PEN_RGB, white: [1, 1, 1] };
 
 export const MARKER_RGB: Record<MarkerColor, [number, number, number]> = {
   yellow: rgb(0xffeb3b),

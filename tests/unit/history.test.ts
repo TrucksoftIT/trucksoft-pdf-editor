@@ -26,6 +26,18 @@ describe('history', () => {
     expect(h.present.items[1]).not.toHaveProperty('fill');
   });
 
+  it('a box outline can be none or white, and each change is one undo step', () => {
+    let h = historyReducer(initialHistory(), { type: 'add', item: box('b') });
+    h = historyReducer(h, { type: 'update', id: 'b', patch: { color: null } as Partial<Item> });
+    expect(h.present.items[0]).toMatchObject({ color: null });
+    h = historyReducer(h, { type: 'update', id: 'b', patch: { color: 'white', fill: 'white' } as Partial<Item> });
+    expect(h.present.items[0]).toMatchObject({ color: 'white', fill: 'white' });
+    h = historyReducer(h, { type: 'undo' });
+    expect(h.present.items[0]).toMatchObject({ color: null });
+    h = historyReducer(h, { type: 'undo' });
+    expect(h.present.items[0]).toMatchObject({ color: 'red' });
+  });
+
   it('add -> undo -> redo round trip', () => {
     const h0 = initialHistory();
     const h1 = historyReducer(h0, { type: 'add', item: text('a') });

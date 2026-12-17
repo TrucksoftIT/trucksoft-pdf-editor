@@ -1,5 +1,5 @@
 import { memo, useEffect, useState } from 'react';
-import { MARKER_OPACITY, MARKER_RGB, PEN_RGB, type Item } from '../model/types';
+import { BOX_RGB, MARKER_OPACITY, MARKER_RGB, PEN_RGB, type Item } from '../model/types';
 import { LINE_WIDTH, markPath, markStrokeWidth } from '../draw/marks';
 import { strokeOutlinePath } from '../draw/strokes';
 import { cssRgb } from '../lib/color';
@@ -59,8 +59,8 @@ function Shape({ item }: { item: Item }) {
           d={markPath(item.kind, item.rect.w, item.rect.h)}
           transform={`translate(${item.rect.x} ${item.rect.y})`}
           // SVG paints the fill first, then the stroke: the same order as the exported PDF.
-          fill={item.kind === 'rect' && item.fill ? cssRgb(PEN_RGB[item.fill]) : 'none'}
-          stroke={cssRgb(PEN_RGB[item.color])}
+          fill={item.kind === 'rect' && item.fill ? cssRgb(BOX_RGB[item.fill]) : 'none'}
+          stroke={item.color === null ? 'none' : cssRgb(BOX_RGB[item.color])}
           strokeWidth={markStrokeWidth(item.kind, item.rect.h)}
           strokeLinecap="round"
         />
@@ -93,7 +93,7 @@ export const ItemView = memo(function ItemView({ item, selected, hidden, erasing
     data['data-x'] = item.x;
     data['data-font-size'] = item.fontSize;
   }
-  if ('color' in item) data['data-color'] = item.color;
+  if ('color' in item) data['data-color'] = item.color ?? 'none';
   if (item.kind === 'rect') data['data-fill'] = item.fill ?? 'none';
   const marker = item.kind === 'stroke' && item.tool === 'marker';
   // Multiply keeps the page's text readable through a marker, as in the exported PDF.

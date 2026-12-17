@@ -207,6 +207,19 @@ describe('exportPdf', () => {
     expect(Array.from(Object.values(fill.args))).toEqual(rgb255(PEN_RGB.red));
     expect(Array.from(Object.values(stroke.args))).toEqual(rgb255(PEN_RGB.blue));
 
+    // White is written as 1 1 1, for the fill and for the outline.
+    const white = await ops([{ id: 'b', page: 0, kind: 'rect', rect, color: 'white', fill: 'white' }]);
+    const wp = white.findIndex((o) => o.fn === OPS.fillStroke || o.fn === OPS.closeFillStroke);
+    expect(wp).toBeGreaterThan(-1);
+    expect(Array.from(Object.values(white.slice(0, wp).filter((o) => o.fn === OPS.setFillRGBColor).at(-1)!.args))).toEqual([255, 255, 255]);
+    expect(Array.from(Object.values(white.slice(0, wp).filter((o) => o.fn === OPS.setStrokeRGBColor).at(-1)!.args))).toEqual([255, 255, 255]);
+
+    // No outline: the fill is painted with no stroke operator at all.
+    const noLine = await ops([{ id: 'b', page: 0, kind: 'rect', rect, color: null, fill: 'green' }]);
+    expect(noLine.some((o) => o.fn === OPS.fill || o.fn === OPS.eoFill)).toBe(true);
+    expect(noLine.some((o) => o.fn === OPS.stroke || o.fn === OPS.closeStroke || o.fn === OPS.fillStroke || o.fn === OPS.closeFillStroke || o.fn === OPS.eoFillStroke || o.fn === OPS.closeEOFillStroke)).toBe(false);
+    expect(Array.from(Object.values(noLine.filter((o) => o.fn === OPS.setFillRGBColor).at(-1)!.args))).toEqual(rgb255(PEN_RGB.green));
+
     for (const fill of [undefined, null]) {
       const plain = await ops([{ id: 'b', page: 0, kind: 'rect', rect, color: 'blue', fill }]);
       expect(plain.some((o) => o.fn === OPS.fillStroke || o.fn === OPS.closeFillStroke || o.fn === OPS.fill || o.fn === OPS.eoFill)).toBe(false);

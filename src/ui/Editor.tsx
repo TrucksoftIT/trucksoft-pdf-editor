@@ -3,7 +3,7 @@ import { Minus, Plus, X } from 'lucide-react';
 import type { OpenResult } from '../pdf/open';
 import { viewSize } from '../pdf/coords';
 import { historyReducer, initialHistory } from '../model/history';
-import type { Item, MarkerColor, PenColor, Point } from '../model/types';
+import type { BoxColor, Item, MarkerColor, PenColor, Point } from '../model/types';
 import type { FormField } from '../pdf/forms';
 import type { TextLine } from '../pdf/textLines';
 import { PageView } from './PageView';
@@ -22,8 +22,10 @@ import { IconButton } from './IconButton';
 
 type Opened = Extract<OpenResult, { ok: true }>;
 
-// The Box tool's last fill, kept for this browser session (across PDFs, not across reloads).
-let lastBoxFill: PenColor | null = null;
+// The Box tool's last outline and fill, kept for this browser session (across PDFs, not across reloads).
+let lastBoxOutline: BoxColor | null = 'black';
+let lastBoxFill: BoxColor | null = null;
+const BOX_NEEDS_COLOUR = 'A box needs an outline or a fill.';
 
 const MIN_ABS = 0.5;
 const MAX_ABS = 4;
@@ -50,10 +52,16 @@ export function Editor({ open, fileName, onClose }: Props) {
   const [tool, setTool] = useState<Tool>('select');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [color, setColor] = useState<PenColor>('black');
-  const [boxFill, setBoxFillState] = useState<PenColor | null>(() => lastBoxFill);
-  const setBoxFill = (f: PenColor | null) => {
+  const [boxFill, setBoxFillState] = useState<BoxColor | null>(() => lastBoxFill);
+  const [boxOutline, setBoxOutlineState] = useState<BoxColor | null>(() => lastBoxOutline);
+  const [boxNote, setBoxNote] = useState<string | null>(null);
+  const setBoxFill = (f: BoxColor | null) => {
     lastBoxFill = f;
     setBoxFillState(f);
+  };
+  const setBoxOutline = (c: BoxColor | null) => {
+    lastBoxOutline = c;
+    setBoxOutlineState(c);
   };
   // Each drawing tool remembers its own last colour and thickness, across reloads.
   const [pen, setPenState] = useState<PenStyle>(loadPen);
@@ -212,21 +220,33 @@ export function Editor({ open, fileName, onClose }: Props) {
   });
 
   const isMarkerStroke = (i: Item | null): i is Extract<Item, { kind: 'stroke'; tool: 'marker' }> => i?.kind === 'stroke' && i.tool === 'marker';
-  const penColoured = selected && selected.kind !== 'image' && !isMarkerStroke(selected) ? selected : null;
+  const penColoured = selected && selected.kind !== 'image' && selected.kind !== 'rect' && !isMarkerStroke(selected) ? selected : null;
   const markerSelected = tool === 'select' && isMarkerStroke(selected) ? selected : null;
   const toolbarColor: PenColor | null =
-    tool === 'select' ? penColoured?.color ?? null : tool === 'tick' || tool === 'cross' || tool === 'line' || tool === 'rect' ? color : null;
+    tool === 'select' ? penColoured?.color ?? null : tool === 'tick' || tool === 'cross' || tool === 'line' ? color : null;
   const onColor = (c: PenColor) => {
     if (tool === 'select' && penColoured) dispatch({ type: 'update', id: penColoured.id, patch: { color: c } });
     else setColor(c);
   };
-  // Fill applies to the Box tool and to a selected box; undefined hides the fill picker.
+  // Outline and fill apply to the Box tool and to a selected box; undefined hides both pickers.
   const selectedBox = tool === 'select' && selected?.kind === 'rect' ? selected : null;
-  const toolbarFill: PenColor | null | undefined = tool === 'rect' ? boxFill : selectedBox ? selectedBox.fill ?? null : undefined;
-  const onFill = (f: PenColor | null) => {
-    if (selectedBox) dispatch({ type: 'update', id: selectedBox.id, patch: { fill: f } });
-    else setBoxFill(f);
+  const boxMode = tool === 'rect' || selectedBox !== null;
+  const toolbarOutline: BoxColor | null | undefined = tool === 'rect' ? boxOutline : selectedBox ? selectedBox.color : undefined;
+  const toolbarFill: BoxColor | null | undefined = tool === 'rect' ? boxFill : selectedBox ? selectedBox.fill ?? null : undefined;
+  // A box must keep an outline or a fill, so a choice that would leave neither is refused with a note.
+  const onBoxPart = (part: 'color' | 'fill', c: BoxColor | null) => {
+    const other = part === 'color' ? toolbarFill : toolbarOutline;
+    if (c === null && !other) {
+      setBoxNote(BOX_NEEDS_COLOUR);
+      return;
+    }
+    setBoxNote(null);
+    if (selectedBox) dispatch({ type: 'update', id: selectedBox.id, patch: { [part]: c } });
+    else if (part === 'color') setBoxOutline(c);
+    else setBoxFill(c);
   };
+  // The note belongs to the box and tool it was shown for.
+  useEffect(() => setBoxNote(null), [tool, selectedId]);
   const selectTool = (t: Tool) => {
     setTool(t);
     if (t !== 'select') setSelectedId(null);
@@ -300,8 +320,11 @@ export function Editor({ open, fileName, onClose }: Props) {
         onDelete={deleteSelected}
         color={toolbarColor}
         onColor={onColor}
-        fill={toolbarFill}
-        onFill={onFill}
+        boxOutline={boxMode ? toolbarOutline : undefined}
+        onBoxOutline={(c) => onBoxPart('color', c)}
+        fill={boxMode ? toolbarFill : undefined}
+        onFill={(c) => onBoxPart('fill', c)}
+        boxNote={boxNote}
         markerColor={markerSelected?.color ?? null}
         onMarkerColor={(c: MarkerColor) => markerSelected && dispatch({ type: 'update', id: markerSelected.id, patch: { color: c } })}
         pen={pen}
@@ -354,6 +377,7 @@ export function Editor({ open, fileName, onClose }: Props) {
                   items={items.filter((it) => it.page === i)}
                   tool={tool}
                   color={color}
+                  boxOutline={boxOutline}
                   fill={boxFill}
                   onColor={setColor}
                   pen={pen}

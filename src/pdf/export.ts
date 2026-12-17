@@ -1,6 +1,6 @@
 import { BlendMode, PDFDocument, PDFFont, PDFImage, PDFPage, degrees, rgb } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
-import { LINE_HEIGHT, MARKER_OPACITY, MARKER_RGB, PEN_RGB } from '../model/types';
+import { BOX_RGB, LINE_HEIGHT, MARKER_OPACITY, MARKER_RGB, PEN_RGB } from '../model/types';
 import type { FieldValue, Item, PageGeom, Point } from '../model/types';
 import { viewToPdf } from './coords';
 import { stripUnsupportedChars } from './glyphs';
@@ -67,13 +67,14 @@ function drawItem(page: PDFPage, geom: PageGeom, item: Item, font: PDFFont, font
       // Vector paths in rect-local view coordinates (y down), never font glyphs.
       const { w, h } = item.rect;
       const a = at({ x: item.rect.x, y: item.rect.y });
-      const [r, g, b] = PEN_RGB[item.color];
       const d = markPath(item.kind, w, h);
       // A fill is painted with the outline in one fill-then-stroke, so it sits under the outline as on screen.
-      const fill = item.kind === 'rect' && item.fill ? rgb(...PEN_RGB[item.fill]) : undefined;
+      const fill = item.kind === 'rect' && item.fill ? rgb(...BOX_RGB[item.fill]) : undefined;
+      // A box with no outline draws no stroke at all (not a zero-width or white one).
+      const outline = item.color === null ? undefined : rgb(...BOX_RGB[item.color]);
       page.drawSvgPath(d, {
-        x: a.x, y: a.y, rotate: rot, color: fill, borderColor: rgb(r, g, b),
-        borderWidth: markStrokeWidth(item.kind, item.rect.h),
+        x: a.x, y: a.y, rotate: rot, color: fill, borderColor: outline,
+        borderWidth: outline ? markStrokeWidth(item.kind, item.rect.h) : 0,
         borderLineCap: 1, // round
       });
       return;

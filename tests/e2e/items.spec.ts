@@ -302,6 +302,46 @@ test('a box can be filled with a colour under its outline; Undo takes the fill a
   await expect(box).toHaveCount(1); // only the fill was undone, not the box
 });
 
+test('a box can have no outline; a box with neither outline nor fill is refused with a note', async ({ page }, info) => {
+  await open(page, 'label.pdf');
+  await pickTool(page, 'Box');
+  const bar = page.locator('.toolbar');
+  await dragAt(page, info, await toScreen(page, 250, 200), await toScreen(page, 380, 260));
+  const box = items(page, 'rect');
+  await expect(box).toHaveAttribute('data-color', 'black');
+
+  // Outline only: dropping the outline would leave nothing, so it is refused.
+  await bar.getByRole('button', { name: 'No outline', exact: true }).click();
+  await expect(bar.getByText('A box needs an outline or a fill.')).toBeVisible();
+  await expect(box).toHaveAttribute('data-color', 'black');
+  await expect(box).toHaveAttribute('data-fill', 'none');
+
+  // With a fill, no outline is fine: only the fill shows, and the note goes.
+  await bar.getByRole('button', { name: 'Fill: Green', exact: true }).click();
+  await expect(bar.getByText('A box needs an outline or a fill.')).toHaveCount(0);
+  await bar.getByRole('button', { name: 'No outline', exact: true }).click();
+  await expect(box).toHaveAttribute('data-color', 'none');
+  const shape = box.locator('path');
+  expect(await shape.evaluate((el) => getComputedStyle(el).stroke)).toBe('none');
+  expect(await shape.evaluate((el) => getComputedStyle(el).fill)).toBe('rgb(46, 125, 50)');
+  await expect(bar.getByRole('button', { name: 'No outline', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  // Selection handles still show on a box with no outline.
+  await expect(page.locator('.sel-outline')).toBeVisible();
+  await expect(page.locator('.handle').first()).toBeVisible();
+
+  // And no fill is refused in turn while there is no outline.
+  await bar.getByRole('button', { name: 'No fill', exact: true }).click();
+  await expect(bar.getByText('A box needs an outline or a fill.')).toBeVisible();
+  await expect(box).toHaveAttribute('data-fill', 'green');
+
+  // White outline and fill.
+  await bar.getByRole('button', { name: 'Outline: White', exact: true }).click();
+  await bar.getByRole('button', { name: 'Fill: White', exact: true }).click();
+  expect(await shape.evaluate((el) => getComputedStyle(el).fill)).toBe('rgb(255, 255, 255)');
+  expect(await shape.evaluate((el) => getComputedStyle(el).stroke)).toBe('rgb(255, 255, 255)');
+  await expect(page.locator('.sel-outline')).toBeVisible();
+});
+
 test('the Box tool remembers its last fill for new boxes', async ({ page }, info) => {
   await open(page, 'label.pdf');
   await pickTool(page, 'Box');

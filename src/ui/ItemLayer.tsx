@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Dispatch, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Action } from '../model/history';
-import type { Item, PenColor, Point, ViewRect } from '../model/types';
+import type { BoxColor, Item, PenColor, Point, ViewRect } from '../model/types';
 import { formatDate } from '../lib/date';
 import { newId } from '../lib/id';
 import { markersFirst } from '../draw/strokes';
@@ -21,8 +21,9 @@ interface Props {
   items: Item[]; // this page's items, in z-order
   tool: Tool;
   color: PenColor;
-  // The Box tool's fill for new boxes; null = no fill.
-  fill: PenColor | null;
+  // The Box tool's outline and fill for new boxes; null = none.
+  boxOutline: BoxColor | null;
+  fill: BoxColor | null;
   pen: PenStyle;
   marker: MarkerStyle;
   onColor: (c: PenColor) => void;
@@ -230,7 +231,7 @@ export function ItemLayer(p: Props) {
   const drawItem = (a: Point, b: Point): Item =>
     tool === 'line'
       ? { id: newId(), page: index, kind: 'line', from: a, to: b, color: p.color }
-      : { id: newId(), page: index, kind: 'rect', rect: { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) }, color: p.color, fill: p.fill };
+      : { id: newId(), page: index, kind: 'rect', rect: { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) }, color: p.boxOutline, fill: p.fill };
 
   function onDrawDown(e: ReactPointerEvent) {
     if (drawRef.current || (e.pointerType === 'mouse' && e.button !== 0)) return;
