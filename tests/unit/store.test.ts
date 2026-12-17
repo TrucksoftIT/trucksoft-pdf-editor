@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { deleteSignature, listSignatures, renameSignature, requestPersistence, saveSignature, type SavedSignature } from '../../src/signatures/store';
 
 const ink = { paths: ['M0 0L1 1Z'], box: { w: 10, h: 5 } };
@@ -39,6 +39,34 @@ describe('signature store', () => {
     await saveSignature(mk('a', 1));
     await deleteSignature('a');
     expect(await listSignatures()).toEqual([]);
+  });
+
+  it('recovers when the browser closes the connection under it (iOS does this to idle pages)', async () => {
+    // A fresh module, so its cached connection is the one captured here.
+    vi.resetModules();
+    const conns: IDBDatabase[] = [];
+    const realOpen = indexedDB.open.bind(indexedDB);
+    const spy = vi.spyOn(indexedDB, 'open').mockImplementation((name: string, version?: number) => {
+      const req = realOpen(name, version);
+      req.addEventListener('success', () => conns.push(req.result));
+      return req;
+    });
+    try {
+      const store = await import('../../src/signatures/store');
+      await store.saveSignature(mk('a', 1));
+      expect(conns).toHaveLength(1);
+      conns[0].close(); // what the app sees as a dead handle: every transaction now throws InvalidStateError
+
+      expect((await store.listSignatures()).map((s) => s.id)).toEqual(['a']);
+      await store.saveSignature(mk('b', 2));
+      await store.renameSignature('b', 'Work');
+      await store.deleteSignature('a');
+      expect((await store.listSignatures()).map((s) => s.name)).toEqual(['Work']);
+      // One reopen, then the new connection is kept.
+      expect(conns).toHaveLength(2);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('requestPersistence is false, not an error, when storage is unsupported', async () => {

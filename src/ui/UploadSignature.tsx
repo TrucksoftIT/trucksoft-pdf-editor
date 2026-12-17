@@ -42,8 +42,9 @@ export function UploadSignature({ onSave, onBack, error }: Props) {
           setResult(r);
           setProblem(null);
         }
-      } catch {
+      } catch (e) {
         if (stale) return;
+        console.error('Cleaning up the signature photo failed', e);
         setResult(null);
         setProblem(UNREADABLE_MESSAGE);
       } finally {

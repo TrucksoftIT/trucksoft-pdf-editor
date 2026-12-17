@@ -52,6 +52,8 @@ export function SignatureSheet({ onPlace, onClose }: Props) {
   const [sigs, setSigs] = useState<SavedSignature[] | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [saveError, setSaveError] = useState<string>();
+  // Delete, Undo and Rename failures, shown on the list.
+  const [listError, setListError] = useState<string>();
   const [drawName, setDrawName] = useState(DEFAULT_NAME);
   const [renaming, setRenaming] = useState<{ id: string; text: string } | null>(null);
   const [undo, setUndo] = useState<SavedSignature | null>(null);
@@ -65,7 +67,8 @@ export function SignatureSheet({ onPlace, onClose }: Props) {
     try {
       setSigs(await listSignatures());
       setLoadError(false);
-    } catch {
+    } catch (e) {
+      console.error('Reading saved signatures failed', e);
       setSigs([]);
       setLoadError(true);
     }
@@ -114,7 +117,8 @@ export function SignatureSheet({ onPlace, onClose }: Props) {
     setSaveError(undefined);
     try {
       await saveSignature(s);
-    } catch {
+    } catch (e) {
+      console.error('Saving a signature failed', e);
       setSaveError("This browser can't store signatures right now (private browsing?).");
       return;
     }
@@ -128,8 +132,15 @@ export function SignatureSheet({ onPlace, onClose }: Props) {
 
   async function remove(s: SavedSignature) {
     // Deleted at once; Undo re-saves the very same record. A second delete simply takes the toast.
+    setListError(undefined);
+    try {
+      await deleteSignature(s.id);
+    } catch (e) {
+      console.error('Deleting a signature failed', e);
+      setListError("That signature couldn't be deleted. Please try again.");
+      return;
+    }
     clearTimeout(undoTimer.current);
-    await deleteSignature(s.id);
     setUndo(s);
     undoTimer.current = setTimeout(() => setUndo(null), UNDO_MS);
     await reload();
@@ -137,10 +148,18 @@ export function SignatureSheet({ onPlace, onClose }: Props) {
 
   async function restore() {
     if (!undo) return;
+    // The toast holds the only copy of the deleted signature: it stays until the restore has worked.
     clearTimeout(undoTimer.current);
     const s = undo;
-    setUndo(null);
-    await saveSignature(s);
+    setListError(undefined);
+    try {
+      await saveSignature(s);
+    } catch (e) {
+      console.error('Restoring a signature failed', e);
+      setListError("That signature couldn't be restored. Tap Undo to try again.");
+      return;
+    }
+    setUndo((cur) => (cur === s ? null : cur));
     await reload();
   }
 
@@ -149,7 +168,14 @@ export function SignatureSheet({ onPlace, onClose }: Props) {
     const { id, text } = renaming;
     setRenaming(null);
     if (renameCancelled.current) return;
-    await renameSignature(id, nameOrDefault(text));
+    setListError(undefined);
+    try {
+      await renameSignature(id, nameOrDefault(text));
+    } catch (e) {
+      console.error('Renaming a signature failed', e);
+      setListError("That signature couldn't be renamed. Please try again.");
+      return;
+    }
     await reload();
   }
 
@@ -167,6 +193,7 @@ export function SignatureSheet({ onPlace, onClose }: Props) {
           <>
             <p className="note">Saved only on this device. They are never uploaded.</p>
             {loadError && <p className="error" role="alert">Saved signatures can't be read in this browser right now.</p>}
+            {listError && <p className="error" role="alert">{listError}</p>}
             {sigs && sigs.length === 0 && !loadError && <p className="note">No saved signatures yet.</p>}
             <ul className="sig-list">
               {(sigs ?? []).map((s) => (

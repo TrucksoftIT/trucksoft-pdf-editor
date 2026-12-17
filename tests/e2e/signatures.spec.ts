@@ -98,6 +98,33 @@ test('deleting a signature can be undone from the toast', async ({ page }, info)
   await expect(rows(page).first()).toContainText('Keep me');
 });
 
+test('a failed Undo keeps the toast and says so, and a second Undo brings the signature back', async ({ page }, info) => {
+  await openFixture(page, 'label.pdf');
+  await openSheet(page);
+  await drawAndSave(page, info, 'Keep me');
+  await sheet(page).getByRole('button', { name: 'Delete' }).click();
+  await expect(rows(page)).toHaveCount(0);
+  // Storage refuses writes for a moment (quota, or iOS dropping the connection).
+  await page.evaluate(() => {
+    const w = window as unknown as { __put: typeof IDBObjectStore.prototype.put };
+    w.__put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+  });
+  const toast = sheet(page).getByRole('status');
+  await toast.getByRole('button', { name: 'Undo' }).click();
+  await expect(sheet(page).getByRole('alert')).toContainText("couldn't be restored");
+  await expect(toast.getByRole('button', { name: 'Undo' })).toBeVisible();
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.put = (window as unknown as { __put: typeof IDBObjectStore.prototype.put }).__put;
+  });
+  await toast.getByRole('button', { name: 'Undo' }).click();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page).first()).toContainText('Keep me');
+  await expect(sheet(page).getByRole('alert')).toHaveCount(0);
+});
+
 test('renaming keeps the new name, and a blank name falls back to Signature', async ({ page }, info) => {
   await openFixture(page, 'label.pdf');
   await openSheet(page);
