@@ -1,8 +1,15 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import type { OpenResult } from '../pdf/open';
 import { viewSize } from '../pdf/coords';
+import { historyReducer, initialHistory } from '../model/history';
+import type { PenColor, Point } from '../model/types';
+import type { FormField } from '../pdf/forms';
+import type { TextLine } from '../pdf/textLines';
 import { PageView } from './PageView';
 import { usePinchZoom } from './usePinchZoom';
+import { Toolbar, type Tool } from './Toolbar';
+import { ItemLayer, type Snap } from './ItemLayer';
+import { FieldLayer } from './FieldLayer';
 
 type Opened = Extract<OpenResult, { ok: true }>;
 
@@ -16,9 +23,25 @@ interface Props {
   open: Opened;
   fileName: string;
   onClose: () => void;
+  // Signature fields offer "Sign here"; the signature library is wired in a later task.
+  onSignField?: (field: FormField) => void;
 }
 
-export function Editor({ open, fileName, onClose }: Props) {
+const noop = () => {};
+// Delete, Backspace and Ctrl+Z belong to the browser while a text control has focus.
+const inTextControl = (t: EventTarget | null) => t instanceof Element && t.closest('input, textarea, select, [contenteditable="true"]') !== null;
+
+export function Editor({ open, fileName, onClose, onSignField = noop }: Props) {
+  const [hist, dispatch] = useReducer(historyReducer, undefined, initialHistory);
+  const { items, fields } = hist.present;
+  const [tool, setTool] = useState<Tool>('select');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [color, setColor] = useState<PenColor>('black');
+  const [cancelEpoch, setCancelEpoch] = useState(0);
+  const [formFields, setFormFields] = useState<FormField[]>([]);
+  // Undo can remove the selected item; derive rather than keep a dangling id.
+  const selected = items.find((i) => i.id === selectedId) ?? null;
+
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(0);
@@ -88,6 +111,7 @@ export function Editor({ open, fileName, onClose }: Props) {
     getZoom: () => factor,
     onZoom: zoomTo,
     onPinchStart: () => {
+      setCancelEpoch((n) => n + 1);
       pinching.current = true;
       pinchContent.current = null;
     },
@@ -96,6 +120,88 @@ export function Editor({ open, fileName, onClose }: Props) {
       pinchContent.current = null;
     },
   });
+
+  useEffect(() => {
+    // Loaded on demand so the open screen does not pay for pdf-lib and pdf.js.
+    let live = true;
+    import('../pdf/forms')
+      .then((m) => m.getFormFields(open.doc, open.pages))
+      .then((f) => live && setFormFields(f))
+      .catch(() => {}); // a PDF whose widgets cannot be read is still editable without form inputs
+    // Start the font early so the first text measures and draws with Noto Sans, not a fallback.
+    void document.fonts?.load("12px 'Noto Sans'");
+    return () => {
+      live = false;
+    };
+  }, [open]);
+
+  // Text lines are read per page on the first text/date tap there, then kept.
+  const lines = useRef(new Map<number, Promise<TextLine[]>>());
+  const loaded = useRef(new Map<number, TextLine[]>());
+  const findSnap = useRef<((l: TextLine[], p: Point) => Snap | null) | null>(null);
+  const loadLines = (page: number) => {
+    let job = lines.current.get(page);
+    if (!job) {
+      job = import('../pdf/textLines')
+        .then(async (m) => {
+          findSnap.current = m.findSnapTarget;
+          const l = await m.getTextLines(await open.doc.getPage(page + 1));
+          loaded.current.set(page, l);
+          return l;
+        })
+        .catch(() => []); // no snap is better than no text tool
+      lines.current.set(page, job);
+    }
+    return job;
+  };
+  const snapNow = (page: number, pt: Point) => {
+    const l = loaded.current.get(page);
+    return l && findSnap.current ? findSnap.current(l, pt) : undefined;
+  };
+  const snapLater = async (page: number, pt: Point) => {
+    const l = await loadLines(page);
+    return findSnap.current ? findSnap.current(l, pt) : null;
+  };
+
+  const penColoured = selected && selected.kind !== 'image' && selected.kind !== 'stroke' ? selected : null;
+  const toolbarColor: PenColor | null =
+    tool === 'select' ? penColoured?.color ?? null : tool === 'tick' || tool === 'cross' || tool === 'line' || tool === 'rect' ? color : null;
+  const onColor = (c: PenColor) => {
+    if (tool === 'select' && penColoured) dispatch({ type: 'update', id: penColoured.id, patch: { color: c } });
+    else setColor(c);
+  };
+  const selectTool = (t: Tool) => {
+    setTool(t);
+    if (t !== 'select') setSelectedId(null);
+  };
+  const deleteSelected = () => {
+    if (selected) dispatch({ type: 'remove', id: selected.id });
+    setSelectedId(null);
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (!inTextControl(e.target)) setSelectedId(null);
+        return;
+      }
+      if (inTextControl(e.target)) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selected) {
+        e.preventDefault();
+        dispatch({ type: 'remove', id: selected.id });
+        setSelectedId(null);
+      } else if (mod && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        dispatch({ type: e.shiftKey ? 'redo' : 'undo' });
+      } else if (mod && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        dispatch({ type: 'redo' });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selected]);
 
   return (
     <div className="editor">
@@ -106,11 +212,53 @@ export function Editor({ open, fileName, onClose }: Props) {
         <button type="button" aria-label="Zoom in" onClick={() => zoomTo(factor * STEP)} disabled={factor >= maxF - 1e-6}>+</button>
         <button type="button" onClick={onClose}>Close</button>
       </header>
+      <Toolbar
+        tool={tool}
+        onTool={selectTool}
+        canUndo={hist.past.length > 0}
+        canRedo={hist.future.length > 0}
+        onUndo={() => dispatch({ type: 'undo' })}
+        onRedo={() => dispatch({ type: 'redo' })}
+        canDelete={selected !== null}
+        onDelete={deleteSelected}
+        color={toolbarColor}
+        onColor={onColor}
+      />
       <div className="scroller" ref={setScrollerEl}>
-        <div className="pages">
+        <div
+          className="pages"
+          onClick={(e) => {
+            // A tap on empty page clears the selection (click, not pointerdown, so scrolling does not).
+            if (!(e.target as Element).closest('[data-item-id], [data-handle], .draft')) setSelectedId(null);
+          }}
+        >
           {width > 0 &&
             open.pages.map((geom, i) => (
-              <PageView key={i} index={i} zoom={zoomFor(i)} geom={geom} doc={open.doc} root={scroller} />
+              <PageView key={i} index={i} zoom={zoomFor(i)} geom={geom} doc={open.doc} root={scroller}>
+                <FieldLayer
+                  fields={formFields.filter((f) => f.page === i)}
+                  values={fields}
+                  zoom={zoomFor(i)}
+                  dispatch={dispatch}
+                  onSignField={onSignField}
+                />
+                <ItemLayer
+                  index={i}
+                  zoom={zoomFor(i)}
+                  size={viewSize(geom)}
+                  items={items.filter((it) => it.page === i)}
+                  tool={tool}
+                  color={color}
+                  onColor={setColor}
+                  selectedId={selected?.id ?? null}
+                  onSelect={setSelectedId}
+                  onTool={setTool}
+                  dispatch={dispatch}
+                  snapNow={snapNow}
+                  snapLater={snapLater}
+                  cancelEpoch={cancelEpoch}
+                />
+              </PageView>
             ))}
         </div>
       </div>

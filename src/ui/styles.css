@@ -28,3 +28,50 @@ button:disabled { opacity: 0.4; }
 .page { position: relative; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); flex: none; }
 .page canvas { display: block; }
 .overlay { position: absolute; left: 0; top: 0; }
+
+@font-face { font-family: 'Noto Sans'; src: url('/fonts/NotoSans-Regular.ttf') format('truetype'); font-weight: 400; font-display: block; }
+
+/* Toolbar: under the top bar on desktop, at the bottom within thumb reach on phones. */
+.topbar { order: 0; }
+.toolbar { order: 1; display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 4px 8px; border-bottom: 1px solid #ddd; background: #f7f8fa; }
+.scroller { order: 2; }
+.tool-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.toolbar button { padding: 0 10px; }
+.toolbar button[aria-pressed='true'] { background: #1f5fd1; border-color: #1f5fd1; color: #fff; }
+.toolbar button.danger { border-color: #b00020; color: #b00020; }
+@media (max-width: 640px), (pointer: coarse) {
+  .toolbar { order: 3; border-bottom: 0; border-top: 1px solid #ddd; padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
+}
+
+.swatches { display: flex; gap: 2px; }
+.swatches .swatch { min-width: 34px; min-height: 44px; padding: 0; display: flex; align-items: center; justify-content: center; background: transparent; border-color: transparent; }
+.swatches .swatch span { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.35); }
+.toolbar .swatches .swatch[aria-pressed='true'] { background: transparent; border-color: #1f5fd1; }
+.swatches .swatch[aria-pressed='true'] span { outline: 2px solid #1f5fd1; outline-offset: 1px; }
+.widths { display: flex; gap: 2px; }
+.width-btn { display: flex; align-items: center; justify-content: center; }
+.width-btn span { width: 22px; background: #111; border-radius: 6px; }
+.width-btn[aria-pressed='true'] { border-color: #1f5fd1; box-shadow: inset 0 0 0 1px #1f5fd1; }
+
+/* Layers inside a page's overlay. Pointer events are opt-in so a one-finger drag on empty page scrolls. */
+.item-layer, .field-layer { position: absolute; inset: 0; }
+.field-layer { pointer-events: none; }
+.field { position: absolute; pointer-events: auto; }
+.field input[type='text'], .field select { width: 100%; height: 100%; padding: 0 2px; border: 1px solid #1f5fd1; background: rgba(255, 255, 255, 0.96); font: inherit; border-radius: 2px; }
+.field-check input { width: 100%; height: 100%; margin: 0; accent-color: #1f5fd1; }
+.sign-here { width: 100%; height: 100%; min-height: 0; min-width: 0; padding: 0 4px; border: 2px dashed #1f5fd1; background: rgba(238, 243, 253, 0.95); color: #1f5fd1; font-weight: 600; font-size: 0.8rem; }
+
+.hit { position: absolute; pointer-events: auto; touch-action: none; cursor: move; }
+.sel-outline { position: absolute; border: 1.5px dashed #1f5fd1; pointer-events: none; }
+.handle { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: auto; touch-action: none; cursor: nwse-resize; display: flex; align-items: center; justify-content: center; }
+.handle::after { content: ''; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2px solid #1f5fd1; }
+@media (pointer: coarse) {
+  .handle { width: 44px; height: 44px; margin: -22px 0 0 -22px; }
+  .handle::after { width: 16px; height: 16px; }
+}
+
+.draft { position: absolute; pointer-events: auto; z-index: 3; }
+.draft input[type='text'] { display: block; padding: 0; margin: 0; border: 0; outline: 1.5px solid #1f5fd1; background: rgba(255, 255, 255, 0.85); min-width: 4ch; max-width: none; }
+.draft-panel { position: absolute; top: 100%; left: 0; margin-top: 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px; background: #fff; border: 1px solid #bbb; border-radius: 8px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); font-size: 16px; }
+.draft-panel select { min-height: 44px; font: inherit; }
+.draft-panel .swatches .swatch { min-width: 28px; }

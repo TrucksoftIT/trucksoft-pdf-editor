@@ -1,11 +1,12 @@
 import { BlendMode, PDFDocument, PDFFont, PDFImage, PDFPage, degrees, rgb } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
-import { MARKER_OPACITY, MARKER_RGB, PEN_RGB } from '../model/types';
+import { LINE_HEIGHT, MARKER_OPACITY, MARKER_RGB, PEN_RGB } from '../model/types';
 import type { FieldValue, Item, PageGeom, Point } from '../model/types';
 import { viewToPdf } from './coords';
 import { stripUnsupportedChars } from './glyphs';
 import { applyFields } from './forms';
 import { strokeOutlinePath } from '../draw/strokes';
+import { LINE_WIDTH, markPath, markStrokeWidth } from '../draw/marks';
 
 export type ExportInput = {
   bytes: Uint8Array;
@@ -27,8 +28,6 @@ export function placementAt(viewPoint: Point, geom: PageGeom): Placement {
   const p = viewToPdf(viewPoint, geom);
   return { x: p.x, y: p.y, rotate: geom.rotation };
 }
-
-const LINE_HEIGHT = 1.2;
 
 function drawItem(page: PDFPage, geom: PageGeom, item: Item, font: PDFFont, fontBytes: Uint8Array, images: Map<Item, PDFImage>) {
   const at = (pt: Point) => placementAt(pt, geom);
@@ -67,13 +66,10 @@ function drawItem(page: PDFPage, geom: PageGeom, item: Item, font: PDFFont, font
       const { w, h } = item.rect;
       const a = at({ x: item.rect.x, y: item.rect.y });
       const [r, g, b] = PEN_RGB[item.color];
-      const d =
-        item.kind === 'tick' ? `M${0.15 * w} ${0.55 * h} L${0.4 * w} ${0.85 * h} L${0.85 * w} ${0.15 * h}`
-        : item.kind === 'cross' ? `M${0.15 * w} ${0.15 * h} L${0.85 * w} ${0.85 * h} M${0.85 * w} ${0.15 * h} L${0.15 * w} ${0.85 * h}`
-        : `M0 0 L${w} 0 L${w} ${h} L0 ${h} Z`;
+      const d = markPath(item.kind, w, h);
       page.drawSvgPath(d, {
         x: a.x, y: a.y, rotate: rot, borderColor: rgb(r, g, b),
-        borderWidth: item.kind === 'rect' ? 1.5 : 0.12 * item.rect.h,
+        borderWidth: markStrokeWidth(item.kind, item.rect.h),
         borderLineCap: 1, // round
       });
       return;
@@ -82,7 +78,7 @@ function drawItem(page: PDFPage, geom: PageGeom, item: Item, font: PDFFont, font
       const [r, g, b] = PEN_RGB[item.color];
       const s = at(item.from);
       const e = at(item.to);
-      page.drawLine({ start: { x: s.x, y: s.y }, end: { x: e.x, y: e.y }, thickness: 1.5, color: rgb(r, g, b) });
+      page.drawLine({ start: { x: s.x, y: s.y }, end: { x: e.x, y: e.y }, thickness: LINE_WIDTH, color: rgb(r, g, b) });
       return;
     }
     case 'stroke': {

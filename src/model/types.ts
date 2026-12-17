@@ -49,3 +49,7 @@ export const PEN_WIDTHS = [1, 2, 3, 5, 8];
 export const MARKER_WIDTHS = [8, 14, 20];
 export const MARKER_OPACITY = 0.35;
 export const TEXT_SIZES = [8, 10, 11, 12, 14, 16, 18, 24];
+
+// Extra lines of a multi-line text item sit this many font sizes apart; shared so the editor and
+// the exporter agree on layout.
+export const LINE_HEIGHT = 1.2;
