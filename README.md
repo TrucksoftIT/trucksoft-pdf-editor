@@ -1,0 +1,64 @@
+# TruckSoft PDF Editor
+
+A static, in-browser PDF editor for office staff, on a computer or a phone. Open a PDF, add text
+(snapped next to labels such as "Full name:"), fill form fields, place signatures from a library saved
+on the device (drawn or from a photo), add images, ticks, crosses, lines and boxes, draw with a pen or
+marker and erase those lines, then download or share the finished PDF.
+
+## Privacy promise
+
+Nothing is ever uploaded. Every PDF is read, edited and saved inside the browser. The app makes no
+requests to any host but its own: no CDNs, analytics, error reporting or web fonts. The pdf.js worker,
+the Noto Sans font and the qpdf WASM (used to open restricted PDFs) are bundled files. Saved signatures
+live only in the browser's IndexedDB on that device. This is enforced two ways:
+
+- `tests/e2e/privacy.spec.ts` records every request in a full editing session and fails on any
+  request to another origin, or any request body containing PDF bytes.
+- The Content-Security-Policy (`deploy/csp.ts`, deployed via `deploy/Caddyfile.snippet`) lets the
+  browser itself block anything else. The e2e suite runs under the same policy.
+
+## Develop
+
+Requires Node 22 or newer.
+
+```sh
+npm install
+npm run dev        # Vite dev server
+npm test           # unit tests (Vitest)
+npm run e2e        # Playwright: desktop Chrome and an emulated Pixel 7; builds and previews dist/ first
+npm run build      # type-check, then build to dist/
+npm run fixtures   # regenerate tests/fixtures (only needed when the generator changes)
+```
+
+First e2e run on a machine: `npx playwright install chromium`.
+
+Before a release also run the checks in [`docs/manual-device-check.md`](docs/manual-device-check.md) on a
+real iPhone and Android phone.
+
+## Browser support
+
+Current Safari on iPhone, Chrome on Android, and desktop Chrome and Edge. The
+production build needs WebAssembly and IndexedDB; in a private tab where IndexedDB is unavailable
+the app still edits and saves, but cannot keep a signature library.
+
+## Deploy
+
+IT deploys; no agent or developer script touches the server. Run `npm run build`, copy `dist/` to the
+site folder, and add `deploy/Caddyfile.snippet` to the Caddy configuration (it sets the CSP, SPA
+fallback and cache headers). Change the `root` path in the snippet to match the server.
+
+## Third-party code
+
+Bundled at runtime (exact versions in `package.json`):
+
+| Package | Licence |
+| --- | --- |
+| pdfjs-dist 4.10.38 | Apache-2.0 |
+| pdf-lib 1.17.1 | MIT |
+| @pdf-lib/fontkit 1.1.1 | MIT |
+| perfect-freehand 1.2.2 | MIT |
+| idb 8.0.0 | ISC |
+| @neslinesli93/qpdf-wasm 0.3.1 (qpdf compiled to WASM) | ISC (wrapper); qpdf itself is Apache-2.0 |
+| react, react-dom 18.3.1 | MIT |
+
+Font: Noto Sans Regular, SIL Open Font License 1.1 (`public/fonts/OFL.txt`).

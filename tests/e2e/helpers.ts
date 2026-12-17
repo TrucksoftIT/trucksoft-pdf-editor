@@ -25,3 +25,19 @@ export async function strokeAcross(page: Page, info: TestInfo, pts: { x: number;
     await page.mouse.up();
   }
 }
+
+// Saving goes to a plain download in these tests; where the browser can share files the app offers a
+// share dialog instead, which would make the flow depend on the device.
+export const noShare = (page: Page) => page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'canShare', { value: undefined, configurable: true }));
+
+// Draws a wavy signature in the pad of an open Sign sheet, saves it, and places it on the page.
+export async function drawAndPlaceSignature(page: Page, info: TestInfo) {
+  await toolButton(page, 'Sign').click();
+  const sheet = page.locator('.sheet');
+  await sheet.getByRole('button', { name: 'Draw new' }).click();
+  const b = (await page.locator('.drawpad-canvas').boundingBox())!;
+  const pts = Array.from({ length: 20 }, (_, i) => ({ x: b.x + 20 + (i * (b.width - 40)) / 19, y: b.y + b.height * 0.5 + Math.sin(i / 2) * b.height * 0.25 }));
+  await strokeAcross(page, info, pts);
+  await sheet.getByRole('button', { name: 'Save', exact: true }).click();
+  await sheet.getByRole('button', { name: /^Place/ }).first().click();
+}

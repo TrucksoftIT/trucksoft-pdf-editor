@@ -1,0 +1,24 @@
+# TruckSoft PDF Editor: static site block. IT adds this to the Caddyfile and copies dist/ to the
+# root folder below (adjust the path). Agents never touch the server.
+pdf.trucksoft.com.ng {
+	root * /srv/pdf-editor
+	encode zstd gzip
+
+	# Single-page app: unknown paths fall back to index.html.
+	try_files {path} /index.html
+	file_server
+
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self'; frame-ancestors 'none'"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+	}
+
+	# Vite content-hashes everything under /assets, so it can be cached for a year.
+	@hashed path /assets/*
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+
+	# index.html names the current hashed files, so it must always be revalidated.
+	@shell path / /index.html
+	header @shell Cache-Control "no-cache"
+}

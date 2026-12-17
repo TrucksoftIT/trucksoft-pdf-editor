@@ -1,6 +1,10 @@
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import { openFixture, strokeAcross, toolButton } from './helpers';
 
+// The EXIF test reads the placed image's bytes with fetch(blob:), which the app's CSP (connect-src 'self') rightly blocks;
+// CSP itself is covered in privacy.spec.ts.
+test.use({ bypassCSP: true });
+
 const sheet = (page: Page) => page.locator('.sheet');
 const rows = (page: Page) => sheet(page).locator('.sig-row');
 const inks = (page: Page) => page.locator('[data-item-id][data-kind="ink"]');
