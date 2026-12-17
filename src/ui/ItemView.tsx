@@ -58,7 +58,8 @@ function Shape({ item }: { item: Item }) {
         <path
           d={markPath(item.kind, item.rect.w, item.rect.h)}
           transform={`translate(${item.rect.x} ${item.rect.y})`}
-          fill="none"
+          // SVG paints the fill first, then the stroke: the same order as the exported PDF.
+          fill={item.kind === 'rect' && item.fill ? cssRgb(PEN_RGB[item.fill]) : 'none'}
           stroke={cssRgb(PEN_RGB[item.color])}
           strokeWidth={markStrokeWidth(item.kind, item.rect.h)}
           strokeLinecap="round"
@@ -93,6 +94,7 @@ export const ItemView = memo(function ItemView({ item, selected, hidden, erasing
     data['data-font-size'] = item.fontSize;
   }
   if ('color' in item) data['data-color'] = item.color;
+  if (item.kind === 'rect') data['data-fill'] = item.fill ?? 'none';
   const marker = item.kind === 'stroke' && item.tool === 'marker';
   // Multiply keeps the page's text readable through a marker, as in the exported PDF.
   const opacity = (marker ? MARKER_OPACITY : 1) * (erasing ? 0.3 : 1);

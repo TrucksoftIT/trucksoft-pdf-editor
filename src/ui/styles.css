@@ -144,6 +144,10 @@ button svg { flex: none; }
 @media (hover: hover) { .swatches .swatch:hover:not(:disabled) { background: var(--ghost-hover); } }
 .swatches .swatch[aria-pressed='true'] { background: transparent; border-color: transparent; }
 .swatches .swatch[aria-pressed='true'] span { outline: 2px solid var(--brand); outline-offset: 2px; }
+.fills { align-items: center; margin-left: 6px; padding-left: 8px; border-left: 1px solid var(--border); }
+.fill-label { font-size: 11px; color: var(--muted); padding-right: 4px; }
+/* No fill: a white swatch crossed by a red slash. */
+.swatches .no-fill span { background: linear-gradient(to top right, #fff calc(50% - 1.5px), #d32f2f calc(50% - 1.5px), #d32f2f calc(50% + 1.5px), #fff calc(50% + 1.5px)); }
 .widths { display: flex; gap: 2px; }
 .width-btn { display: flex; align-items: center; justify-content: center; padding: 0; border-color: transparent; background: transparent; }
 @media (pointer: fine) { .width-btn { min-width: 32px; min-height: 32px; } }

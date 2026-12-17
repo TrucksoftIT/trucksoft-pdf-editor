@@ -12,7 +12,9 @@ export type Item =
   | { id: string; page: number; kind: 'text'; x: number; baselineY: number; fontSize: number; color: PenColor; text: string }
   | { id: string; page: number; kind: 'ink'; rect: ViewRect; ink: InkData; color: PenColor; isSignature: true }
   | { id: string; page: number; kind: 'image'; rect: ViewRect; mime: 'image/png' | 'image/jpeg'; bytes: Uint8Array; isSignature: boolean }
-  | { id: string; page: number; kind: 'tick' | 'cross' | 'rect'; rect: ViewRect; color: PenColor }
+  | { id: string; page: number; kind: 'tick' | 'cross'; rect: ViewRect; color: PenColor }
+  // fill absent or null = an empty box (outline only), as boxes were before fills existed.
+  | { id: string; page: number; kind: 'rect'; rect: ViewRect; color: PenColor; fill?: PenColor | null }
   | { id: string; page: number; kind: 'line'; from: Point; to: Point; color: PenColor }
   | { id: string; page: number; kind: 'stroke'; tool: 'pen'; points: StrokePoint[]; width: number; color: PenColor }
   | { id: string; page: number; kind: 'stroke'; tool: 'marker'; points: StrokePoint[]; width: number; color: MarkerColor };

@@ -280,3 +280,34 @@ test('a placed tick stays selected, so it can be recoloured or deleted at once',
   await tool(page, 'Delete').click();
   await expect(items(page)).toHaveCount(0);
 });
+
+test('a box can be filled with a colour under its outline; Undo takes the fill away', async ({ page }, info) => {
+  await open(page, 'label.pdf');
+  await pickTool(page, 'Box');
+  // New boxes start empty.
+  await expect(page.locator('.toolbar').getByRole('button', { name: 'No fill', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await dragAt(page, info, await toScreen(page, 250, 200), await toScreen(page, 380, 260));
+  const box = items(page, 'rect');
+  await expect(box).toHaveAttribute('data-selected', 'true');
+  await expect(box).toHaveAttribute('data-fill', 'none');
+
+  await page.locator('.toolbar').getByRole('button', { name: 'Fill: Green', exact: true }).click();
+  await expect(box).toHaveAttribute('data-fill', 'green');
+  await expect(box).toHaveAttribute('data-color', 'black'); // the outline keeps its own colour
+  expect(await box.locator('path').evaluate((el) => getComputedStyle(el).fill)).toBe('rgb(46, 125, 50)');
+  await expect(page.locator('.toolbar').getByRole('button', { name: 'Fill: Green', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+  await tool(page, 'Undo').click();
+  await expect(box).toHaveAttribute('data-fill', 'none');
+  await expect(box).toHaveCount(1); // only the fill was undone, not the box
+});
+
+test('the Box tool remembers its last fill for new boxes', async ({ page }, info) => {
+  await open(page, 'label.pdf');
+  await pickTool(page, 'Box');
+  await page.locator('.toolbar').getByRole('button', { name: 'Fill: Orange', exact: true }).click();
+  await dragAt(page, info, await toScreen(page, 250, 200), await toScreen(page, 380, 260));
+  await expect(items(page, 'rect')).toHaveAttribute('data-fill', 'orange');
+  await pickTool(page, 'Box');
+  await expect(page.locator('.toolbar').getByRole('button', { name: 'Fill: Orange', exact: true })).toHaveAttribute('aria-pressed', 'true');
+});

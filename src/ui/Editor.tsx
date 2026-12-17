@@ -22,6 +22,9 @@ import { IconButton } from './IconButton';
 
 type Opened = Extract<OpenResult, { ok: true }>;
 
+// The Box tool's last fill, kept for this browser session (across PDFs, not across reloads).
+let lastBoxFill: PenColor | null = null;
+
 const MIN_ABS = 0.5;
 const MAX_ABS = 4;
 const STEP = 1.25;
@@ -47,6 +50,11 @@ export function Editor({ open, fileName, onClose }: Props) {
   const [tool, setTool] = useState<Tool>('select');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [color, setColor] = useState<PenColor>('black');
+  const [boxFill, setBoxFillState] = useState<PenColor | null>(() => lastBoxFill);
+  const setBoxFill = (f: PenColor | null) => {
+    lastBoxFill = f;
+    setBoxFillState(f);
+  };
   // Each drawing tool remembers its own last colour and thickness, across reloads.
   const [pen, setPenState] = useState<PenStyle>(loadPen);
   const [marker, setMarkerState] = useState<MarkerStyle>(loadMarker);
@@ -212,6 +220,13 @@ export function Editor({ open, fileName, onClose }: Props) {
     if (tool === 'select' && penColoured) dispatch({ type: 'update', id: penColoured.id, patch: { color: c } });
     else setColor(c);
   };
+  // Fill applies to the Box tool and to a selected box; undefined hides the fill picker.
+  const selectedBox = tool === 'select' && selected?.kind === 'rect' ? selected : null;
+  const toolbarFill: PenColor | null | undefined = tool === 'rect' ? boxFill : selectedBox ? selectedBox.fill ?? null : undefined;
+  const onFill = (f: PenColor | null) => {
+    if (selectedBox) dispatch({ type: 'update', id: selectedBox.id, patch: { fill: f } });
+    else setBoxFill(f);
+  };
   const selectTool = (t: Tool) => {
     setTool(t);
     if (t !== 'select') setSelectedId(null);
@@ -285,6 +300,8 @@ export function Editor({ open, fileName, onClose }: Props) {
         onDelete={deleteSelected}
         color={toolbarColor}
         onColor={onColor}
+        fill={toolbarFill}
+        onFill={onFill}
         markerColor={markerSelected?.color ?? null}
         onMarkerColor={(c: MarkerColor) => markerSelected && dispatch({ type: 'update', id: markerSelected.id, patch: { color: c } })}
         pen={pen}
@@ -337,6 +354,7 @@ export function Editor({ open, fileName, onClose }: Props) {
                   items={items.filter((it) => it.page === i)}
                   tool={tool}
                   color={color}
+                  fill={boxFill}
                   onColor={setColor}
                   pen={pen}
                   marker={marker}

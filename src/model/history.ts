@@ -39,7 +39,8 @@ export function historyReducer(h: History, a: Action): History {
       const updated: Record<string, unknown> = { ...old };
       for (const [k, v] of Object.entries(a.patch)) {
         if (v === undefined || k === 'id' || k === 'kind' || k === 'tool') continue;
-        if (Object.prototype.hasOwnProperty.call(old, k)) updated[k] = v;
+        // A box's fill is optional, so a box drawn without one must still accept it.
+        if (Object.prototype.hasOwnProperty.call(old, k) || (k === 'fill' && old.kind === 'rect')) updated[k] = v;
       }
       const items = isBlankText(updated as Item)
         ? h.present.items.filter((i) => i.id !== a.id)

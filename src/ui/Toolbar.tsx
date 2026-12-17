@@ -21,6 +21,7 @@ import {
 import { MARKER_RGB, MARKER_WIDTHS, PEN_RGB, PEN_WIDTHS, type MarkerColor, type PenColor } from '../model/types';
 import { cssRgb } from '../lib/color';
 import { ColorPicker } from './ColorPicker';
+import { FillPicker } from './FillPicker';
 import { WidthPicker } from './WidthPicker';
 import { IconButton } from './IconButton';
 import { PHONE_LAYOUT, useMediaQuery } from './useMediaQuery';
@@ -87,6 +88,9 @@ interface Props {
   // Colour shown only when it means something: a mark tool is active or a coloured item is selected.
   color: PenColor | null;
   onColor: (c: PenColor) => void;
+  // A box's fill (null = no fill); undefined when neither the Box tool nor a box is in use.
+  fill?: PenColor | null;
+  onFill: (c: PenColor | null) => void;
   // Set while a marker stroke is selected: it has its own palette.
   markerColor: MarkerColor | null;
   onMarkerColor: (c: MarkerColor) => void;
@@ -195,7 +199,12 @@ export function Toolbar(p: Props) {
   } else if (p.markerColor) {
     options = <ColorPicker palette={MARKER_RGB} value={p.markerColor} onChange={p.onMarkerColor} />;
   } else if (p.color) {
-    options = <ColorPicker palette={PEN_RGB} value={p.color} onChange={p.onColor} />;
+    options = (
+      <>
+        <ColorPicker palette={PEN_RGB} value={p.color} onChange={p.onColor} />
+        {p.fill !== undefined && <FillPicker value={p.fill} onChange={p.onFill} />}
+      </>
+    );
   }
 
   const undo = (tip: string) => (

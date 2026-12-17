@@ -5,7 +5,7 @@ import { openPdf } from '../../src/pdf/open';
 import { pdfToView, viewToPdf } from '../../src/pdf/coords';
 import { exportPdf } from '../../src/pdf/export';
 import { OPS } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import type { Item, PageGeom } from '../../src/model/types';
+import { PEN_RGB, type Item, type PageGeom } from '../../src/model/types';
 
 const read = (n: string) => new Uint8Array(readFileSync(`tests/fixtures/${n}`));
 const fontBytes = new Uint8Array(readFileSync('public/fonts/NotoSans-Regular.ttf'));
@@ -182,5 +182,35 @@ describe('exportPdf', () => {
     // stroke outline stays near its y=150 line, x between 296 and 344 in view space
     const sv = paths.flat().map((p) => pdfToView(p, g)).filter((v) => v.x > 290 && v.x < 350 && v.y > 140 && v.y < 160);
     expect(sv.length).toBeGreaterThan(3);
+  });
+
+  // A filled box is one path painted with fill-then-stroke (fill under the outline, as on screen);
+  // an unfilled one is only stroked. Colours are read back from the operator list.
+  test('a filled box is filled with its fill colour under an outline in its own colour', async () => {
+    const r = await open('label.pdf');
+    const ops = async (items: Item[]) => {
+      const out = await exportPdf({ bytes: r.bytes, pages: r.pages, fields: {}, fontBytes, items });
+      const rr = await openPdf(out);
+      if (!rr.ok) throw new Error('reopen failed');
+      const ol = await (await rr.doc.getPage(1)).getOperatorList();
+      return ol.fnArray.map((fn: number, i: number) => ({ fn, args: ol.argsArray[i] }));
+    };
+    const rgb255 = (c: [number, number, number]) => c.map((v) => Math.round(v * 255));
+    const rect = { x: 100, y: 200, w: 60, h: 30 };
+
+    const filled = await ops([{ id: 'b', page: 0, kind: 'rect', rect, color: 'blue', fill: 'red' }]);
+    const paint = filled.findIndex((o) => o.fn === OPS.fillStroke || o.fn === OPS.closeFillStroke);
+    expect(paint).toBeGreaterThan(-1);
+    const before = filled.slice(0, paint);
+    const fill = before.filter((o) => o.fn === OPS.setFillRGBColor).at(-1)!;
+    const stroke = before.filter((o) => o.fn === OPS.setStrokeRGBColor).at(-1)!;
+    expect(Array.from(Object.values(fill.args))).toEqual(rgb255(PEN_RGB.red));
+    expect(Array.from(Object.values(stroke.args))).toEqual(rgb255(PEN_RGB.blue));
+
+    for (const fill of [undefined, null]) {
+      const plain = await ops([{ id: 'b', page: 0, kind: 'rect', rect, color: 'blue', fill }]);
+      expect(plain.some((o) => o.fn === OPS.fillStroke || o.fn === OPS.closeFillStroke || o.fn === OPS.fill || o.fn === OPS.eoFill)).toBe(false);
+      expect(plain.some((o) => o.fn === OPS.stroke || o.fn === OPS.closeStroke)).toBe(true);
+    }
   });
 });

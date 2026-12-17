@@ -21,6 +21,8 @@ interface Props {
   items: Item[]; // this page's items, in z-order
   tool: Tool;
   color: PenColor;
+  // The Box tool's fill for new boxes; null = no fill.
+  fill: PenColor | null;
   pen: PenStyle;
   marker: MarkerStyle;
   onColor: (c: PenColor) => void;
@@ -228,7 +230,7 @@ export function ItemLayer(p: Props) {
   const drawItem = (a: Point, b: Point): Item =>
     tool === 'line'
       ? { id: newId(), page: index, kind: 'line', from: a, to: b, color: p.color }
-      : { id: newId(), page: index, kind: 'rect', rect: { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) }, color: p.color };
+      : { id: newId(), page: index, kind: 'rect', rect: { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) }, color: p.color, fill: p.fill };
 
   function onDrawDown(e: ReactPointerEvent) {
     if (drawRef.current || (e.pointerType === 'mouse' && e.button !== 0)) return;

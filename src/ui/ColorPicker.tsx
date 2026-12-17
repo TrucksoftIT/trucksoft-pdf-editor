@@ -7,7 +7,7 @@ interface Props<K extends string> {
 }
 
 // "darkBlue" -> "Dark blue", used as the accessible name.
-const label = (key: string) => key.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
+export const colorLabel = (key: string) => key.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
 
 export function ColorPicker<K extends string>({ palette, value, onChange }: Props<K>) {
   return (
@@ -17,7 +17,7 @@ export function ColorPicker<K extends string>({ palette, value, onChange }: Prop
           key={key}
           type="button"
           className="swatch"
-          aria-label={label(key)}
+          aria-label={colorLabel(key)}
           aria-pressed={key === value}
           onClick={() => onChange(key)}
           // Keeps focus where it is, so picking a colour never blurs (and so commits) a text draft.

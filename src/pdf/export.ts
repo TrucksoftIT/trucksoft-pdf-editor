@@ -69,8 +69,10 @@ function drawItem(page: PDFPage, geom: PageGeom, item: Item, font: PDFFont, font
       const a = at({ x: item.rect.x, y: item.rect.y });
       const [r, g, b] = PEN_RGB[item.color];
       const d = markPath(item.kind, w, h);
+      // A fill is painted with the outline in one fill-then-stroke, so it sits under the outline as on screen.
+      const fill = item.kind === 'rect' && item.fill ? rgb(...PEN_RGB[item.fill]) : undefined;
       page.drawSvgPath(d, {
-        x: a.x, y: a.y, rotate: rot, borderColor: rgb(r, g, b),
+        x: a.x, y: a.y, rotate: rot, color: fill, borderColor: rgb(r, g, b),
         borderWidth: markStrokeWidth(item.kind, item.rect.h),
         borderLineCap: 1, // round
       });

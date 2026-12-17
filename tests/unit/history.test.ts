@@ -10,6 +10,22 @@ const box = (id: string): Item => ({
 });
 
 describe('history', () => {
+  it('a box takes a fill colour (even one made before fills existed), and Undo takes it away', () => {
+    let h = historyReducer(initialHistory(), { type: 'add', item: box('b') });
+    h = historyReducer(h, { type: 'update', id: 'b', patch: { fill: 'green' } as Partial<Item> });
+    expect(h.present.items[0]).toMatchObject({ kind: 'rect', fill: 'green', color: 'red' });
+    h = historyReducer(h, { type: 'update', id: 'b', patch: { fill: null } as Partial<Item> });
+    expect(h.present.items[0]).toMatchObject({ fill: null });
+    h = historyReducer(h, { type: 'undo' });
+    expect(h.present.items[0]).toMatchObject({ fill: 'green' });
+    h = historyReducer(h, { type: 'undo' });
+    expect(h.present.items[0]).not.toHaveProperty('fill');
+    // Only boxes have a fill: a tick ignores the key.
+    h = historyReducer(h, { type: 'add', item: { id: 't', page: 0, kind: 'tick', rect: { x: 0, y: 0, w: 5, h: 5 }, color: 'red' } });
+    h = historyReducer(h, { type: 'update', id: 't', patch: { fill: 'green' } as Partial<Item> });
+    expect(h.present.items[1]).not.toHaveProperty('fill');
+  });
+
   it('add -> undo -> redo round trip', () => {
     const h0 = initialHistory();
     const h1 = historyReducer(h0, { type: 'add', item: text('a') });
