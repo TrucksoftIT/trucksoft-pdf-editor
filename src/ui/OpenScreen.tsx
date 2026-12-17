@@ -41,7 +41,7 @@ export function OpenScreen({ onFile, message, busy }: Props) {
             e.target.value = '';
           }}
         />
-        {busy && <p className="picked" role="status">Opening…</p>}
+        {busy && <p className="picked" role="status">Opening...</p>}
       </div>
       {message && <p className="error" role="alert">{message}</p>}
       <p className="note">Your file stays on this device. Nothing is uploaded.</p>

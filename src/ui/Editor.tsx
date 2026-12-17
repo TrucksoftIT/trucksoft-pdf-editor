@@ -6,12 +6,11 @@ import { usePinchZoom } from './usePinchZoom';
 
 type Opened = Extract<OpenResult, { ok: true }>;
 
-const MIN_ZOOM = 0.5;
-const MAX_ZOOM = 4;
+const MIN_ABS = 0.5;
+const MAX_ABS = 4;
 const STEP = 1.25;
 const GUTTER = 16;
-
-const clamp = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
+const PAD_TOP = 12;
 
 interface Props {
   open: Opened;
@@ -23,10 +22,16 @@ export function Editor({ open, fileName, onClose }: Props) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(0);
-  // null = fit width: every page is scaled to the screen so nothing scrolls sideways.
-  const [zoom, setZoom] = useState<number | null>(null);
+  // Zoom is a factor on fit-width (1 = fit, the default), so every page scales by the
+  // same ratio and zooming never changes how the pages relate to each other.
+  const [factor, setFactor] = useState(1);
   // Scroll fix-up to apply after the next layout so a pinch keeps its midpoint still.
-  const anchor = useRef<{ x: number; y: number; ratio: number } | null>(null);
+  // cx/cy are the content point under the anchor in fit-relative units (scroll position / factor), so
+  // the target is recomputed from scratch each step: a step clamped by a not-yet-tall-enough page
+  // would otherwise lose its scroll for good.
+  const anchor = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null);
+  const pinchContent = useRef<{ cx: number; cy: number } | null>(null);
+  const pinching = useRef(false);
 
   const setScrollerEl = useCallback((el: HTMLDivElement | null) => {
     scrollerRef.current = el;
@@ -43,43 +48,62 @@ export function Editor({ open, fileName, onClose }: Props) {
   }, [scroller]);
 
   const fitFor = (i: number) => Math.max(0.1, (width - GUTTER * 2) / viewSize(open.pages[i]).w);
-  const zoomFor = (i: number) => zoom ?? fitFor(i);
+  const zoomFor = (i: number) => factor * fitFor(i);
   const current = zoomFor(0);
 
-  const zoomTo = useCallback(
-    (next: number, at?: { x: number; y: number }) => {
-      const z = clamp(next);
-      const el = scrollerRef.current;
-      if (el) {
-        const base = zoom ?? fitFor(0);
-        anchor.current = { x: at?.x ?? el.clientWidth / 2, y: at?.y ?? el.clientHeight / 2, ratio: z / base };
+  // Page 1's absolute zoom stays within 0.5-4, but fit itself is always reachable
+  // (a big page's fit can be below 0.5), so +/- never jumps away from fit.
+  const fit1 = fitFor(0);
+  const minF = Math.min(1, MIN_ABS / fit1);
+  const maxF = Math.max(1, MAX_ABS / fit1);
+
+  const zoomTo = (next: number, at?: { x: number; y: number }) => {
+    const f = Math.min(maxF, Math.max(minF, next));
+    const el = scrollerRef.current;
+    if (el && f !== factor) {
+      const x = at?.x ?? el.clientWidth / 2;
+      const y = at?.y ?? el.clientHeight / 2;
+      let c = pinching.current ? pinchContent.current : null;
+      if (!c) {
+        c = { cx: (el.scrollLeft + x - GUTTER) / factor, cy: (el.scrollTop + y - PAD_TOP) / factor };
+        if (pinching.current) pinchContent.current = c;
       }
-      setZoom(z);
-    },
-    // fitFor reads width/pages, which are what can change the base.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [zoom, width, open],
-  );
+      anchor.current = { x, y, cx: c.cx, cy: c.cy };
+    }
+    setFactor(f);
+  };
 
   useLayoutEffect(() => {
     const a = anchor.current;
     const el = scrollerRef.current;
     if (!a || !el) return;
     anchor.current = null;
-    // Gutters and gaps don't scale, so this is exact for the page and off by a few px at most elsewhere.
-    el.scrollLeft = (el.scrollLeft + a.x) * a.ratio - a.x;
-    el.scrollTop = (el.scrollTop + a.y) * a.ratio - a.y;
-  }, [zoom]);
+    // The gutter and top padding don't scale, so only the content beyond them does. Page gaps
+    // are ignored: a few px of drift per page above the pinch point.
+    el.scrollLeft = a.cx * factor + GUTTER - a.x;
+    el.scrollTop = a.cy * factor + PAD_TOP - a.y;
+  }, [factor]);
 
-  usePinchZoom(scrollerRef, () => zoom ?? fitFor(0), zoomTo);
+  usePinchZoom(scrollerRef, {
+    getZoom: () => factor,
+    onZoom: zoomTo,
+    onPinchStart: () => {
+      pinching.current = true;
+      pinchContent.current = null;
+    },
+    onPinchEnd: () => {
+      pinching.current = false;
+      pinchContent.current = null;
+    },
+  });
 
   return (
     <div className="editor">
       <header className="topbar">
         <span className="file-name" title={fileName}>{fileName}</span>
-        <button type="button" aria-label="Zoom out" onClick={() => zoomTo(current / STEP)} disabled={current <= MIN_ZOOM}>−</button>
+        <button type="button" aria-label="Zoom out" onClick={() => zoomTo(factor / STEP)} disabled={factor <= minF + 1e-6}>−</button>
         <span className="zoom-pct" aria-live="polite">{Math.round(current * 100)}%</span>
-        <button type="button" aria-label="Zoom in" onClick={() => zoomTo(current * STEP)} disabled={current >= MAX_ZOOM}>+</button>
+        <button type="button" aria-label="Zoom in" onClick={() => zoomTo(factor * STEP)} disabled={factor >= maxF - 1e-6}>+</button>
         <button type="button" onClick={onClose}>Close</button>
       </header>
       <div className="scroller" ref={setScrollerEl}>

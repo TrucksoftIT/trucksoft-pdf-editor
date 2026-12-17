@@ -89,3 +89,46 @@ test('fit width fills the phone viewport minus gutters with no horizontal scroll
   });
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test('zoom scales every page by the same factor and returns to fit', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile-chrome');
+  await open(page, 'mixed.pdf');
+  await expect(page.locator('[data-page]')).toHaveCount(5);
+  const vw = page.viewportSize()!.width;
+  const before = await Promise.all([0, 1, 2, 3, 4].map(async (i) => (await pageBox(page, i)).width));
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect.poll(async () => (await pageBox(page, 0)).width).toBeGreaterThan(before[0] * 1.1);
+  const after = await Promise.all([0, 1, 2, 3, 4].map(async (i) => (await pageBox(page, i)).width));
+  const ratios = after.map((w, i) => w / before[i]);
+  for (const r of ratios) expect(Math.abs(r / ratios[0] - 1)).toBeLessThan(0.01);
+  await page.getByRole('button', { name: 'Zoom out' }).click();
+  await expect.poll(async () => (await pageBox(page, 0)).width).toBeCloseTo(before[0], 0);
+  for (let i = 0; i < 5; i++) expect((await pageBox(page, i)).width).toBeLessThanOrEqual(vw - 31);
+});
+
+test('two-finger pinch zooms and keeps the midpoint in place', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile-chrome');
+  await open(page, 'label.pdf');
+  await expect(page.locator('[data-page="0"]')).toBeVisible();
+  const box = await pageBox(page, 0);
+  const w0 = box.width;
+  // A point on the page under the pinch midpoint, as a fraction of the page.
+  const mx = box.x + box.width / 2;
+  const my = box.y + 120;
+  const fx = (mx - box.x) / box.width;
+  const fy = (my - box.y) / box.height;
+  const cdp = await page.context().newCDPSession(page);
+  const pts = (d: number) => [
+    { x: mx - d, y: my, id: 1 },
+    { x: mx + d, y: my, id: 2 },
+  ];
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pts(30) });
+  for (let d = 40; d <= 100; d += 10) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pts(d) });
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect.poll(async () => (await pageBox(page, 0)).width).toBeGreaterThan(w0 * 1.5);
+  const b = await pageBox(page, 0);
+  expect(Math.abs(b.x + fx * b.width - mx)).toBeLessThan(20);
+  expect(Math.abs(b.y + fy * b.height - my)).toBeLessThan(20);
+});

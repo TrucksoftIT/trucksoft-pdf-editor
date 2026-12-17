@@ -1,62 +1,64 @@
 import { useEffect, useRef, type RefObject } from 'react';
 
-// The scroller sets `touch-action: pan-x pan-y`, so the browser keeps one-finger
-// scrolling but never claims a two-finger pinch for page zoom; we receive both
-// pointers and compute the zoom ourselves. (Safari ignores touch-action for
-// pinch, which is why the gesturestart default is also cancelled below.)
-export function usePinchZoom(
-  ref: RefObject<HTMLElement | null>,
-  getZoom: () => number,
-  onZoom: (zoom: number, anchor: { x: number; y: number }) => void,
-) {
-  const latest = useRef({ getZoom, onZoom });
-  latest.current = { getZoom, onZoom };
+interface PinchHandlers {
+  // Current zoom factor, read when a pinch starts.
+  getZoom: () => number;
+  // anchor is the pinch midpoint relative to the scroller's visible box.
+  onZoom: (zoom: number, anchor: { x: number; y: number }) => void;
+  // Lets a drawing layer abandon a stroke that began before the second finger landed.
+  onPinchStart?: () => void;
+  onPinchEnd?: () => void;
+}
+
+// Touch events, not pointer events: with `touch-action: pan-x pan-y` the browser
+// claims a moving gesture for native scrolling and fires pointercancel, so
+// pointer events never deliver a two-finger move. Non-passive touchmove +
+// preventDefault is what stops the native scroll once a second finger is down.
+export function usePinchZoom(ref: RefObject<HTMLElement | null>, handlers: PinchHandlers) {
+  const latest = useRef(handlers);
+  latest.current = handlers;
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const pointers = new Map<number, { x: number; y: number }>();
     let start: { dist: number; zoom: number } | null = null;
 
-    const dist = () => {
-      const [a, b] = [...pointers.values()];
-      return Math.hypot(a.x - b.x, a.y - b.y);
-    };
-    const mid = () => {
-      const [a, b] = [...pointers.values()];
+    const measure = (e: TouchEvent) => {
+      const a = e.touches[0];
+      const b = e.touches[1];
       const r = el.getBoundingClientRect();
-      // Relative to the scroller's visible box, which is what the caller needs to keep the midpoint fixed.
-      return { x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top };
+      return {
+        dist: Math.max(Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), 1),
+        mid: { x: (a.clientX + b.clientX) / 2 - r.left, y: (a.clientY + b.clientY) / 2 - r.top },
+      };
     };
-
-    const down = (e: PointerEvent) => {
-      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pointers.size === 2) start = { dist: Math.max(dist(), 1), zoom: latest.current.getZoom() };
+    const begin = (e: TouchEvent) => {
+      if (e.touches.length !== 2) return;
+      start = { dist: measure(e).dist, zoom: latest.current.getZoom() };
+      latest.current.onPinchStart?.();
     };
-    const move = (e: PointerEvent) => {
-      if (!pointers.has(e.pointerId)) return;
-      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pointers.size === 2 && start) {
-        latest.current.onZoom(start.zoom * (dist() / start.dist), mid());
+    const move = (e: TouchEvent) => {
+      if (e.touches.length !== 2 || !start) return;
+      e.preventDefault();
+      const m = measure(e);
+      latest.current.onZoom(start.zoom * (m.dist / start.dist), m.mid);
+    };
+    const end = (e: TouchEvent) => {
+      if (start && e.touches.length < 2) {
+        start = null;
+        latest.current.onPinchEnd?.();
       }
     };
-    const up = (e: PointerEvent) => {
-      pointers.delete(e.pointerId);
-      if (pointers.size < 2) start = null;
-    };
-    const noGesture = (e: Event) => e.preventDefault();
 
-    el.addEventListener('pointerdown', down);
-    el.addEventListener('pointermove', move);
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
-    el.addEventListener('gesturestart', noGesture);
+    el.addEventListener('touchstart', begin, { passive: true });
+    el.addEventListener('touchmove', move, { passive: false });
+    el.addEventListener('touchend', end);
+    el.addEventListener('touchcancel', end);
     return () => {
-      el.removeEventListener('pointerdown', down);
-      el.removeEventListener('pointermove', move);
-      el.removeEventListener('pointerup', up);
-      el.removeEventListener('pointercancel', up);
-      el.removeEventListener('gesturestart', noGesture);
+      el.removeEventListener('touchstart', begin);
+      el.removeEventListener('touchmove', move);
+      el.removeEventListener('touchend', end);
+      el.removeEventListener('touchcancel', end);
     };
   }, [ref]);
 }
