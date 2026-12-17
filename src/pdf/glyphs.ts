@@ -19,7 +19,9 @@ export function findUnsupportedChars(text: string, fontBytes: Uint8Array): strin
   const font = load(fontBytes);
   const out: string[] = [];
   for (const ch of text) {
-    if (/\s/u.test(ch)) continue;
+    // Only the space (drawn by the font) and line breaks (the exporter splits lines on them) are safe
+    // to skip. Other whitespace such as a tab has no glyph and would be drawn as a box.
+    if (ch === ' ' || ch === '\n' || ch === '\r') continue;
     if (!font.hasGlyphForCodePoint(ch.codePointAt(0)!) && !out.includes(ch)) out.push(ch);
   }
   return out;

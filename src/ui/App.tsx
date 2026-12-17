@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { OpenResult } from '../pdf/open';
 import { OpenScreen } from './OpenScreen';
 import { Editor } from './Editor';
@@ -16,8 +16,13 @@ export const SIGNED_MESSAGE = 'This PDF has a digital signature. Saving changes 
 
 export function App() {
   const [stage, setStage] = useState<Stage>({ kind: 'open' });
+  // A ref, not the stage: a second file picked or dropped before React re-renders must see it too.
+  const opening = useRef(false);
 
   async function onFile(file: File) {
+    // A second file while one is opening would race it: whichever finished last would win.
+    if (opening.current) return;
+    opening.current = true;
     setStage({ kind: 'open', busy: true });
     try {
       // pdf.js (and pdf-lib) load only now, so the open screen stays light.
@@ -30,8 +35,11 @@ export function App() {
       } else {
         setStage({ kind: 'editor', opened: result, fileName: file.name });
       }
-    } catch {
+    } catch (e) {
+      console.error('Opening the file failed', e);
       setStage({ kind: 'open', message: 'Something went wrong while opening this file. Please try again.' });
+    } finally {
+      opening.current = false;
     }
   }
 

@@ -38,7 +38,8 @@ function Shape({ item }: { item: Item }) {
   switch (item.kind) {
     case 'text':
       return (
-        <text x={item.x} y={item.baselineY} fontSize={item.fontSize} fontFamily={FONT_FAMILY} fill={cssRgb(PEN_RGB[item.color])} style={{ whiteSpace: 'pre' }}>
+        // No kerning: pdf-lib's drawText does not apply the font's kerning (GPOS), so neither may we.
+        <text x={item.x} y={item.baselineY} fontSize={item.fontSize} fontFamily={FONT_FAMILY} fill={cssRgb(PEN_RGB[item.color])} style={{ whiteSpace: 'pre', fontKerning: 'none' }}>
           {item.text}
         </text>
       );

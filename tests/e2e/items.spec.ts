@@ -265,3 +265,17 @@ test('Enter still commits typed text when the snap data cannot be loaded', async
   await expect(items(page, 'text')).toHaveCount(1);
   await expect(items(page, 'text')).toContainText('Ada');
 });
+
+test('a placed tick stays selected, so it can be recoloured or deleted at once', async ({ page }, info) => {
+  await open(page, 'label.pdf');
+  await tool(page, 'Cross').click();
+  const at = await toScreen(page, 300, 200);
+  await tapAt(page, info, at.x, at.y);
+  const cross = items(page, 'cross');
+  await expect(cross).toHaveCount(1);
+  await expect(cross).toHaveAttribute('data-selected', 'true');
+  await page.locator('.toolbar').getByRole('button', { name: 'Green', exact: true }).click();
+  await expect(cross).toHaveAttribute('data-color', 'green');
+  await tool(page, 'Delete').click();
+  await expect(items(page)).toHaveCount(0);
+});

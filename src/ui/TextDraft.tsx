@@ -62,8 +62,9 @@ export function TextDraft({ draft, zoom, pageWidth, onChange, onCommit, onCancel
         autoCorrect="off"
         spellCheck={false}
         value={draft.text}
-        // Single line only: pasted line breaks would otherwise produce multi-line items.
-        onChange={(e) => onChange({ text: e.target.value.replace(/[\r\n]+/g, ' ') })}
+        // Single line only: pasted line breaks would otherwise produce multi-line items. The font has
+        // no tab glyph, so a pasted tab would be dropped from the PDF; both become spaces.
+        onChange={(e) => onChange({ text: e.target.value.replace(/[\r\n]+/g, ' ').replace(/\t/g, ' ') })}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
@@ -76,6 +77,7 @@ export function TextDraft({ draft, zoom, pageWidth, onChange, onCommit, onCancel
         }}
         style={{
           fontFamily: FONT_FAMILY,
+          fontKerning: 'none', // as the placed text and the PDF: pdf-lib does not kern
           fontSize: px,
           lineHeight: `${CONTENT_HEIGHT * px}px`,
           height: CONTENT_HEIGHT * px,

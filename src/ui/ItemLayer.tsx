@@ -41,8 +41,26 @@ const DOUBLE_TAP_MS = 400;
 const MOVE_SLOP_PX = 3;
 const MIN_DRAW = 4; // pt; a drag shorter than this is a stray tap, not a line or box
 const coarse = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+// .handle sizes in styles.css.
+const HANDLE_MOUSE = 22;
+const HANDLE_TOUCH = 44;
+// Screen px around a selected item's centre that its handles must leave free, so it can still be dragged.
+const GRAB_FREE = 10;
 
-type Drag = { pointerId: number; item: Item; handle?: Handle; startX: number; startY: number; moved: boolean; patch: Partial<Item> };
+// Corner handles sit on the corners, but on an item smaller than a handle (a tick is 16 pt, ~10 px at
+// phone fit width) four 44 px handles would cover it completely and every drag would resize. Push
+// each handle out along its diagonal just far enough to keep the centre grabbable.
+function handleOffset(h: Handle, w: number, hgt: number, size: number): Point {
+  if (h === 'from' || h === 'to') return { x: 0, y: 0 };
+  const sx = h === 'nw' || h === 'sw' ? -1 : 1;
+  const sy = h === 'nw' || h === 'ne' ? -1 : 1;
+  const push = (extent: number) => Math.max(0, size / 2 + GRAB_FREE - extent / 2);
+  return { x: sx * push(w), y: sy * push(hgt) };
+}
+
+// grab: where on the handle the pointer went down, relative to the corner it moves (view points), so a
+// handle grabbed off-centre (or pushed out by handleOffset) does not make the corner jump.
+type Drag = { pointerId: number; item: Item; handle?: Handle; grab: Point; startX: number; startY: number; moved: boolean; patch: Partial<Item> };
 type Draw = { pointerId: number; from: Point };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -164,7 +182,11 @@ export function ItemLayer(p: Props) {
     if ((e.target as Element).closest('.draft')) return;
     const pt = onPage(toView(e));
     if (tool === 'text' || tool === 'date') openDraft(pt);
-    else placeMark(tool as 'tick' | 'cross', pt);
+    else {
+      placeMark(tool as 'tick' | 'cross', pt);
+      // The same tap would reach the page's "tap empty space clears the selection" handler next.
+      e.stopPropagation();
+    }
   }
 
   async function commitDraft() {
@@ -245,7 +267,13 @@ export function ItemLayer(p: Props) {
     if (dragRef.current || (e.pointerType === 'mouse' && e.button !== 0)) return;
     e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
-    dragRef.current = { pointerId: e.pointerId, item, handle, startX: e.clientX, startY: e.clientY, moved: false, patch: {} };
+    let grab = { x: 0, y: 0 };
+    if (handle) {
+      const corner = handlePoint(item, handle, itemBounds(item, widthOf(item)));
+      const v = toView(e);
+      grab = { x: v.x - corner.x, y: v.y - corner.y };
+    }
+    dragRef.current = { pointerId: e.pointerId, item, handle, grab, startX: e.clientX, startY: e.clientY, moved: false, patch: {} };
     p.onSelect(item.id);
   }
   function onDragMove(e: ReactPointerEvent) {
@@ -254,7 +282,7 @@ export function ItemLayer(p: Props) {
     if (!d.moved && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < MOVE_SLOP_PX) return;
     d.moved = true;
     d.patch = d.handle
-      ? resizePatch(d.item, d.handle, onPage(toView(e)), widthOf(d.item))
+      ? resizePatch(d.item, d.handle, onPage({ x: toView(e).x - d.grab.x, y: toView(e).y - d.grab.y }), widthOf(d.item))
       : movePatch(d.item, (e.clientX - d.startX) / zoom, (e.clientY - d.startY) / zoom, size, widthOf(d.item));
     setPreview({ id: d.item.id, patch: d.patch });
   }
@@ -304,6 +332,7 @@ export function ItemLayer(p: Props) {
   const ordered = markersFirst(p.items);
   const liveMarker = live?.kind === 'stroke' && live.tool === 'marker';
   const minHit = coarse() ? 44 : 20;
+  const handleSize = coarse() ? HANDLE_TOUCH : HANDLE_MOUSE;
   // Grab area in screen px: at least a finger wide, centred on the item. A line is a rotated strip
   // along its length, because its bounding box is mostly empty.
   const hitStyle = (it: Item): CSSProperties => {
@@ -378,12 +407,13 @@ export function ItemLayer(p: Props) {
           )}
           {handlesFor(sel).map((h) => {
             const pt = handlePoint(sel, h, selBounds);
+            const out = handleOffset(h, selBounds.w * zoom, selBounds.h * zoom, handleSize);
             return (
               <div
                 key={h}
                 className="handle"
                 data-handle={h}
-                style={{ left: pt.x * zoom, top: pt.y * zoom }}
+                style={{ left: pt.x * zoom + out.x, top: pt.y * zoom + out.y }}
                 {...dragHandlers}
                 onPointerDown={(e) => startDrag(e, selected!, h)}
               />

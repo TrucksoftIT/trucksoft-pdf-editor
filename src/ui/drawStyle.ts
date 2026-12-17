@@ -15,7 +15,8 @@ function load<C extends string>(key: string, palette: Record<C, unknown>, widths
   try {
     const v = JSON.parse(localStorage.getItem(key) ?? 'null');
     return {
-      color: v && typeof v.color === 'string' && v.color in palette ? (v.color as C) : fallback.color,
+      // hasOwn, not `in`: a stored "toString" or "constructor" must not count as a colour.
+      color: v && typeof v.color === 'string' && Object.hasOwn(palette, v.color) ? (v.color as C) : fallback.color,
       width: v && widths.includes(v.width) ? (v.width as number) : fallback.width,
     };
   } catch {
