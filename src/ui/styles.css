@@ -130,16 +130,6 @@ button svg { flex: none; }
 .tint-yellow .tile-icon { color: #a68700; }
 .tint-red { --tint: #fde6e5; color: #7f1d1b; }
 .tint-red .tile-icon { color: #d32f2f; }
-.panel { background: var(--surface); border: 1px solid var(--border); border-radius: 24px; padding: 20px; }
-.panel-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
-.panel-head h2 { margin: 0; }
-.empty { margin: 8px 0 0; color: var(--muted); }
-.sig-cards { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
-.sig-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 16px; min-width: 0; }
-.sig-card .sig-thumb { width: 100%; height: 72px; }
-.sig-card-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sig-card-actions { display: flex; gap: 8px; }
-.sig-card-actions button { flex: 1; padding: 0 10px; font-size: 0.9rem; }
 .home-foot { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 16px 0 calc(20px + env(safe-area-inset-bottom)); font-size: 13px; color: var(--muted); }
 @media (max-width: 800px) {
   .hero { grid-template-columns: 1fr; gap: 20px; }
@@ -148,7 +138,6 @@ button svg { flex: none; }
 }
 @media (max-width: 400px) {
   .tile { padding: 14px; }
-  .sig-cards { grid-template-columns: 1fr; }
 }
 
 /* Toolbar: under the top bar on desktop, at the bottom within thumb reach on phones. */

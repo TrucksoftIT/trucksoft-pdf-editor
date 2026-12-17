@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, FileImage, Pencil, Trash2, X } from 'lucide-react';
+import type { InkData } from '../model/types';
 import { newId } from '../lib/id';
 import { deleteSignature, listSignatures, renameSignature, requestPersistence, saveSignature, type SavedSignature } from '../signatures/store';
+import { renderSignatureImage, type ImageFormat } from '../signatures/image';
+import { canShareFiles, downloadBlob, isPhoneLike, shareFile } from '../save/deliver';
 import { DrawPad } from './DrawPad';
 import { UploadSignature } from './UploadSignature';
 import { IconButton } from './IconButton';
-import { SignatureThumb } from './SignatureThumb';
-import { useSignatureExport } from './useSignatureExport';
+import { ReadyDialog } from './ReadyDialog';
 
 const UNDO_MS = 5000;
 const DEFAULT_NAME = 'Signature';
@@ -15,23 +17,46 @@ const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), [href], select
 // Asking once per session is enough; the browser decides whether to show a prompt.
 let persistenceAsked = false;
 
-type View = 'list' | 'draw' | 'upload';
-
 interface Props {
-  // Absent on the home page: with no PDF open the sheet only keeps the library (save, rename, delete, export).
-  onPlace?: (s: SavedSignature) => void;
+  onPlace: (s: SavedSignature) => void;
   onClose: () => void;
-  startIn?: View;
-  // Called after a signature is saved, e.g. so the home page can show it and close the sheet.
-  onSaved?: () => void;
 }
 
 const nameOrDefault = (n: string) => n.trim() || DEFAULT_NAME;
 
+function useObjectUrl(png: Uint8Array): string | undefined {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    const u = URL.createObjectURL(new Blob([png], { type: 'image/png' }));
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [png]);
+  return url;
+}
 
+function ImagePreview({ png, label }: { png: Uint8Array; label: string }) {
+  const url = useObjectUrl(png);
+  // The checkerboard shows that the background really is transparent.
+  return <span className="checker sig-thumb">{url && <img src={url} alt={label} />}</span>;
+}
 
-export function SignatureSheet({ onPlace, onClose, startIn = 'list', onSaved }: Props) {
-  const [view, setView] = useState<View>(startIn);
+function InkPreview({ ink, label }: { ink: InkData; label: string }) {
+  return (
+    <span className="sig-thumb">
+      <svg viewBox={`0 0 ${ink.box.w} ${ink.box.h}`} role="img" aria-label={label}>
+        <g fill="#111">{ink.paths.map((d, i) => <path key={i} d={d} />)}</g>
+      </svg>
+    </span>
+  );
+}
+
+type View = 'list' | 'draw' | 'upload';
+
+// An exported image waiting for the phone's Share / Download choice.
+type Ready = { file: File; error?: string; sharing?: boolean };
+
+export function SignatureSheet({ onPlace, onClose }: Props) {
+  const [view, setView] = useState<View>('list');
   const [sigs, setSigs] = useState<SavedSignature[] | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [saveError, setSaveError] = useState<string>();
@@ -47,8 +72,10 @@ export function SignatureSheet({ onPlace, onClose, startIn = 'list', onSaved }: 
   const closeBtn = useRef<HTMLButtonElement>(null);
   // The signature whose JPG / PNG choice is open.
   const [exportFor, setExportFor] = useState<string | null>(null);
-  const image = useSignatureExport();
-  const readyBox = image.dialogRef;
+  const [ready, setReady] = useState<Ready | null>(null);
+  const readyBox = useRef<HTMLDivElement>(null);
+  // As in SaveBar: a second tap while the share sheet opens would reject and read as a failure.
+  const sharingNow = useRef(false);
 
   const reload = useCallback(async () => {
     try {
@@ -78,8 +105,9 @@ export function SignatureSheet({ onPlace, onClose, startIn = 'list', onSaved }: 
       const root = readyBox.current ?? dialog.current;
       if (e.key === 'Escape') {
         e.preventDefault();
-        // With the image dialog open, Escape is the dialog's (see useSignatureExport), not the sheet's.
-        if (!readyBox.current) onClose();
+        if (readyBox.current) {
+          if (!sharingNow.current) setReady(null);
+        } else onClose();
       } else if (e.key === 'Tab' && root) {
         // A modal keeps Tab inside itself, otherwise focus walks into the page behind it.
         const els = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE));
@@ -118,7 +146,6 @@ export function SignatureSheet({ onPlace, onClose, startIn = 'list', onSaved }: 
     }
     await reload();
     setView('list');
-    onSaved?.();
   }
 
   async function remove(s: SavedSignature) {
@@ -170,6 +197,36 @@ export function SignatureSheet({ onPlace, onClose, startIn = 'list', onSaved }: 
     await reload();
   }
 
+  async function exportAs(s: SavedSignature, format: ImageFormat) {
+    setListError(undefined);
+    let file: File;
+    try {
+      file = await renderSignatureImage(s, format);
+    } catch (e) {
+      console.error('Making a signature image failed', e);
+      setListError("That signature couldn't be made into an image. Please try again.");
+      return;
+    }
+    // Same rule as saving a PDF: computers download, phones get the Share / Download choice.
+    if (isPhoneLike() && canShareFiles(file)) setReady({ file });
+    else downloadBlob(file, file.name);
+  }
+
+  async function shareReady(r: Ready) {
+    if (sharingNow.current) return;
+    sharingNow.current = true;
+    setReady({ ...r, error: undefined, sharing: true });
+    try {
+      const result = await shareFile(r.file);
+      setReady(result === 'shared' ? null : { ...r, error: undefined, sharing: false });
+    } catch (e) {
+      console.error('Sharing failed', e);
+      setReady({ ...r, error: "Sharing didn't work. You can download the file instead.", sharing: false });
+    } finally {
+      sharingNow.current = false;
+    }
+  }
+
   const title = view === 'list' ? 'My signatures' : view === 'draw' ? 'Draw a signature' : 'Upload a photo';
 
   return (
@@ -184,20 +241,14 @@ export function SignatureSheet({ onPlace, onClose, startIn = 'list', onSaved }: 
           <>
             <p className="note">Saved only on this device. They are never uploaded.</p>
             {loadError && <p className="error" role="alert">Saved signatures can't be read in this browser right now.</p>}
-            {(listError || image.error) && <p className="error" role="alert">{listError ?? image.error}</p>}
+            {listError && <p className="error" role="alert">{listError}</p>}
             {sigs && sigs.length === 0 && !loadError && <p className="note">No saved signatures yet.</p>}
             <ul className="sig-list">
               {(sigs ?? []).map((s) => (
                 <li key={s.id} className="sig-row" data-sig-id={s.id}>
-                  {onPlace ? (
-                    <button type="button" className="sig-place" aria-label={`Place ${s.name}`} onClick={() => onPlace(s)}>
-                      <SignatureThumb sig={s} />
-                    </button>
-                  ) : (
-                    <span className="sig-place">
-                      <SignatureThumb sig={s} />
-                    </span>
-                  )}
+                  <button type="button" className="sig-place" aria-label={`Place ${s.name}`} onClick={() => onPlace(s)}>
+                    {s.kind === 'ink' ? <InkPreview ink={s.ink} label={s.name} /> : <ImagePreview png={s.png} label={s.name} />}
+                  </button>
                   {renaming?.id === s.id ? (
                     <input
                       className="sig-name-input"
@@ -232,11 +283,11 @@ export function SignatureSheet({ onPlace, onClose, startIn = 'list', onSaved }: 
                   <IconButton label="Delete" icon={Trash2} className="danger" onClick={() => void remove(s)} />
                   {exportFor === s.id && (
                     <div className="sig-export" id={`sig-export-${s.id}`} role="group" aria-label={`Download ${s.name}`}>
-                      <button type="button" onClick={() => void image.exportAs(s, 'jpg')}>
+                      <button type="button" onClick={() => void exportAs(s, 'jpg')}>
                         <FileImage aria-hidden="true" focusable="false" size={18} />
                         Download as JPG
                       </button>
-                      <button type="button" onClick={() => void image.exportAs(s, 'png')}>
+                      <button type="button" onClick={() => void exportAs(s, 'png')}>
                         <FileImage aria-hidden="true" focusable="false" size={18} />
                         Download as PNG
                       </button>
@@ -266,10 +317,7 @@ export function SignatureSheet({ onPlace, onClose, startIn = 'list', onSaved }: 
             </label>
             <DrawPad onSave={(ink) => void save({ id: newId(), name: nameOrDefault(drawName), createdAt: Date.now(), kind: 'ink', ink })} />
             {saveError && <p className="error" role="alert">{saveError}</p>}
-            <div className="sheet-actions">
-              <button type="button" onClick={() => setView('list')}>Back</button>
-              <button type="button" onClick={() => { setSaveError(undefined); setView('upload'); }}>Upload a photo instead</button>
-            </div>
+            <div className="sheet-actions"><button type="button" onClick={() => setView('list')}>Back</button></div>
           </>
         )}
 
@@ -281,7 +329,21 @@ export function SignatureSheet({ onPlace, onClose, startIn = 'list', onSaved }: 
           />
         )}
       </div>
-      {image.dialog}
+      {ready && (
+        <div ref={readyBox}>
+          <ReadyDialog
+            message={`Your image is ready: ${ready.file.name}`}
+            error={ready.error}
+            sharing={ready.sharing}
+            onClose={() => setReady(null)}
+            onDownload={() => {
+              downloadBlob(ready.file, ready.file.name);
+              setReady(null);
+            }}
+            onShare={() => void shareReady(ready)}
+          />
+        </div>
+      )}
     </div>
   );
 }

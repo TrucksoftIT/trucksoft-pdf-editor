@@ -1,7 +1,6 @@
 import { useRef, useState, type DragEvent } from 'react';
 import { CalendarDays, FileUp, Highlighter, Lock, Signature, TextCursorInput, type LucideIcon } from 'lucide-react';
 import { Brand } from './BrandMark';
-import { HomeSignatures } from './HomeSignatures';
 
 interface Props {
   onFile: (file: File) => void;
@@ -89,8 +88,6 @@ export function OpenScreen({ onFile, message, busy }: Props) {
             ))}
           </ul>
         </section>
-
-        <HomeSignatures />
       </main>
 
       <footer className="home-foot">
