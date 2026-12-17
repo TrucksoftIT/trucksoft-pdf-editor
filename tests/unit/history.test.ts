@@ -114,4 +114,26 @@ describe('history', () => {
     const h2 = historyReducer(h1, { type: 'setField', name: 'f', value: true });
     expect(historyReducer(h2, { type: 'undo' }).present.fields).toEqual({ f: 'x' });
   });
+
+  it('drops patch keys the item does not own and never changes tool', () => {
+    let h = historyReducer(initialHistory(), { type: 'add', item: text('t') });
+    h = historyReducer(h, { type: 'add', item: box('r') });
+    const stroke: Item = { id: 's', page: 0, kind: 'stroke', tool: 'pen', points: [], width: 2, color: 'blue' };
+    h = historyReducer(h, { type: 'add', item: stroke });
+    const rect = { x: 1, y: 1, w: 1, h: 1 };
+    h = historyReducer(h, { type: 'update', id: 't', patch: { rect } as Partial<Item> });
+    h = historyReducer(h, { type: 'update', id: 'r', patch: { text: '  ' } as Partial<Item> });
+    h = historyReducer(h, { type: 'update', id: 's', patch: { tool: 'marker' } as Partial<Item> });
+    const by = (id: string) => h.present.items.find((i) => i.id === id)!;
+    expect(by('t')).not.toHaveProperty('rect');
+    expect(by('r')).toBeDefined();
+    expect(by('r')).not.toHaveProperty('text');
+    expect((by('s') as Extract<Item, { kind: 'stroke' }>).tool).toBe('pen');
+  });
+
+  it('ignores undefined patch values', () => {
+    const h1 = historyReducer(initialHistory(), { type: 'add', item: text('a', 'Ada') });
+    const h2 = historyReducer(h1, { type: 'update', id: 'a', patch: { text: undefined } as Partial<Item> });
+    expect((h2.present.items[0] as Extract<Item, { kind: 'text' }>).text).toBe('Ada');
+  });
 });

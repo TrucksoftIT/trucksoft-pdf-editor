@@ -33,12 +33,17 @@ export function historyReducer(h: History, a: Action): History {
     case 'update': {
       const old = h.present.items.find((i) => i.id === a.id);
       if (!old) return h;
-      // A differing kind would be a programming error; keep the original kind and id instead of throwing.
-      const { kind: _kind, id: _id, ...patch } = a.patch as Partial<Item> & { id?: string };
-      const updated = { ...old, ...patch } as Item;
-      const items = isBlankText(updated)
+      // Only keys the item already owns may change: a cross-kind patch (e.g. `rect` on text) or a
+      // `tool` switch would otherwise yield an item whose fields no longer match its kind.
+      // undefined values are skipped so a stray `{ text: undefined }` can't blank or crash an item.
+      const updated: Record<string, unknown> = { ...old };
+      for (const [k, v] of Object.entries(a.patch)) {
+        if (v === undefined || k === 'id' || k === 'kind' || k === 'tool') continue;
+        if (Object.prototype.hasOwnProperty.call(old, k)) updated[k] = v;
+      }
+      const items = isBlankText(updated as Item)
         ? h.present.items.filter((i) => i.id !== a.id)
-        : h.present.items.map((i) => (i.id === a.id ? updated : i));
+        : h.present.items.map((i) => (i.id === a.id ? (updated as Item) : i));
       return commit(h, { ...h.present, items });
     }
     case 'remove':
