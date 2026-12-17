@@ -1,5 +1,6 @@
 import { PDFDocument, StandardFonts, PDFName, PDFNumber, PDFString, PDFHexString, PDFDict, PDFArray, degrees } from 'pdf-lib';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import jpeg from 'jpeg-js';
 import { encryptForFixture } from '../src/pdf/decrypt';
 
 const OUT = 'tests/fixtures';
@@ -99,6 +100,36 @@ const restricted = async () => encryptForFixture(await label(), '', 'owner', tru
 // Needs the password "user" just to open.
 const locked = async () => encryptForFixture(await label(), 'user', 'owner', false);
 
+// A phone photo of a signature: grey paper (luminance ~200, with a soft shading gradient so it is
+// not a flat colour) and a dark scribble. Corners must be paper so clean-up leaves them transparent.
+async function sigPhoto() {
+  const W = 800, H = 400;
+  const data = Buffer.alloc(W * H * 4);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const v = 204 - Math.round((x / W) * 8) + Math.round((y / H) * 4);
+      const i = (y * W + x) * 4;
+      data[i] = v; data[i + 1] = v; data[i + 2] = v - 2; data[i + 3] = 255;
+    }
+  }
+  const dot = (cx: number, cy: number, r: number) => {
+    for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(H - 1, Math.ceil(cy + r)); y++) {
+      for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(W - 1, Math.ceil(cx + r)); x++) {
+        if ((x - cx) ** 2 + (y - cy) ** 2 <= r * r) {
+          const i = (y * W + x) * 4;
+          data[i] = data[i + 1] = data[i + 2] = 35;
+        }
+      }
+    }
+  };
+  // A looping wave across the middle, then an underline.
+  for (let t = 0; t <= 1; t += 0.0005) {
+    dot(150 + t * 500, 190 + Math.sin(t * 22) * 55 * Math.sin(t * Math.PI), 5);
+  }
+  for (let x = 130; x <= 680; x += 1) dot(x, 280 + (x - 130) * 0.02, 3);
+  return jpeg.encode({ data, width: W, height: H }, 90).data;
+}
+
 const files: [string, () => Promise<Uint8Array>][] = [
   ['label.pdf', label],
   ['mixed.pdf', mixed],
@@ -106,6 +137,7 @@ const files: [string, () => Promise<Uint8Array>][] = [
   ['signed.pdf', signed],
   ['restricted.pdf', restricted],
   ['locked.pdf', locked],
+  ['sig-photo.jpg', sigPhoto],
 ];
 for (const [name, make] of files) {
   writeFileSync(`${OUT}/${name}`, await make());

@@ -83,3 +83,31 @@ button:disabled { opacity: 0.4; }
 .drawpad { width: 100%; }
 .drawpad-canvas { display: block; background: #fff; border: 1px solid #c9ced8; border-radius: 8px; cursor: crosshair; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .drawpad-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+
+/* Signature sheet: a bottom sheet on phones, a centred dialog on desktop. */
+.sheet-backdrop { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.sheet { position: relative; background: #fff; border-radius: 12px; padding: 12px 16px 16px; width: 100%; max-width: 480px; max-height: 85vh; max-height: 85dvh; overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 640px), (pointer: coarse) {
+  .sheet-backdrop { align-items: flex-end; padding: 0; }
+  .sheet { max-width: none; border-radius: 16px 16px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+}
+.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sheet-head h2 { margin: 0; font-size: 1.1rem; }
+.sheet-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.sig-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.sig-row { display: flex; align-items: center; gap: 6px; }
+.sig-place { flex: none; padding: 4px; }
+.sig-thumb { display: block; width: 96px; height: 48px; border-radius: 4px; overflow: hidden; }
+.sig-thumb svg, .sig-thumb img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.sig-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sig-name-input { flex: 1; min-width: 0; min-height: 44px; font: inherit; font-size: 16px; /* 16px stops iOS zooming into the field */ }
+.checker { background-color: #fff; background-image: linear-gradient(45deg, #dde0e6 25%, transparent 25%, transparent 75%, #dde0e6 75%), linear-gradient(45deg, #dde0e6 25%, transparent 25%, transparent 75%, #dde0e6 75%); background-size: 16px 16px; background-position: 0 0, 8px 8px; border: 1px solid #c9ced8; }
+.sig-preview-box { display: flex; align-items: center; justify-content: center; min-height: 120px; margin: 8px 0; padding: 8px; border-radius: 8px; }
+.sig-preview-box img { display: block; max-width: 100%; max-height: 160px; }
+.field-row { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.field-row input[type='text'] { flex: 1; min-width: 0; min-height: 44px; font: inherit; font-size: 16px; }
+.field-row input[type='range'] { flex: 1; min-height: 44px; }
+.upload-sig input[type='file'] { max-width: 100%; font-size: 1rem; }
+.toast { position: sticky; bottom: 0; margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 4px 12px; border-radius: 8px; background: #222; color: #fff; }
+.toast button { background: transparent; color: #fff; border-color: #fff; }
+.notice { order: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; background: #fdecea; color: #b00020; font-weight: 600; }

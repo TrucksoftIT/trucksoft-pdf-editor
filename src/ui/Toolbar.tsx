@@ -25,6 +25,9 @@ interface Props {
   // Colour shown only when it means something: a mark tool is active or a coloured item is selected.
   color: PenColor | null;
   onColor: (c: PenColor) => void;
+  // Actions rather than tools: each opens something and the tool goes back to Select once placed.
+  onSign: () => void;
+  onImage: () => void;
 }
 
 export function Toolbar(p: Props) {
@@ -36,6 +39,8 @@ export function Toolbar(p: Props) {
             {label}
           </button>
         ))}
+        <button type="button" onClick={p.onSign}>Sign</button>
+        <button type="button" onClick={p.onImage}>Image</button>
       </div>
       <div className="tool-row">
         <button type="button" onClick={p.onUndo} disabled={!p.canUndo}>Undo</button>

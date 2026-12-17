@@ -10,6 +10,8 @@ import { usePinchZoom } from './usePinchZoom';
 import { Toolbar, type Tool } from './Toolbar';
 import { ItemLayer, type Snap } from './ItemLayer';
 import { FieldLayer } from './FieldLayer';
+import { SignatureSheet } from './SignatureSheet';
+import { usePlacement } from './usePlacement';
 
 type Opened = Extract<OpenResult, { ok: true }>;
 
@@ -23,15 +25,12 @@ interface Props {
   open: Opened;
   fileName: string;
   onClose: () => void;
-  // Signature fields offer "Sign here"; the signature library is wired in a later task.
-  onSignField?: (field: FormField) => void;
 }
 
-const noop = () => {};
 // Delete, Backspace and Ctrl+Z belong to the browser while a text control has focus.
 const inTextControl = (t: EventTarget | null) => t instanceof Element && t.closest('input, textarea, select, [contenteditable="true"]') !== null;
 
-export function Editor({ open, fileName, onClose, onSignField = noop }: Props) {
+export function Editor({ open, fileName, onClose }: Props) {
   const [hist, dispatch] = useReducer(historyReducer, undefined, initialHistory);
   const { items, fields } = hist.present;
   const [tool, setTool] = useState<Tool>('select');
@@ -39,6 +38,9 @@ export function Editor({ open, fileName, onClose, onSignField = noop }: Props) {
   const [color, setColor] = useState<PenColor>('black');
   const [cancelEpoch, setCancelEpoch] = useState(0);
   const [formFields, setFormFields] = useState<FormField[]>([]);
+  // The signature sheet; `field` is set when it was opened from a "Sign here" button.
+  const [sheet, setSheet] = useState<{ field?: FormField } | null>(null);
+  const imageInput = useRef<HTMLInputElement>(null);
   // Undo can remove the selected item; derive rather than keep a dangling id.
   const selected = items.find((i) => i.id === selectedId) ?? null;
 
@@ -163,6 +165,17 @@ export function Editor({ open, fileName, onClose, onSignField = noop }: Props) {
     return findSnap.current ? findSnap.current(l, pt) : null;
   };
 
+  const { placeSignature, placeImageFile, notice, clearNotice } = usePlacement({
+    scrollerRef,
+    pages: open.pages,
+    zoomFor,
+    dispatch,
+    onPlaced: (id) => {
+      setSelectedId(id);
+      setTool('select');
+    },
+  });
+
   const penColoured = selected && selected.kind !== 'image' && selected.kind !== 'stroke' ? selected : null;
   const toolbarColor: PenColor | null =
     tool === 'select' ? penColoured?.color ?? null : tool === 'tick' || tool === 'cross' || tool === 'line' || tool === 'rect' ? color : null;
@@ -181,6 +194,7 @@ export function Editor({ open, fileName, onClose, onSignField = noop }: Props) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (sheet) return; // the open sheet owns the keyboard
       if (e.key === 'Escape') {
         if (!inTextControl(e.target)) setSelectedId(null);
         return;
@@ -201,7 +215,7 @@ export function Editor({ open, fileName, onClose, onSignField = noop }: Props) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selected]);
+  }, [selected, sheet]);
 
   return (
     <div className="editor">
@@ -223,7 +237,27 @@ export function Editor({ open, fileName, onClose, onSignField = noop }: Props) {
         onDelete={deleteSelected}
         color={toolbarColor}
         onColor={onColor}
+        onSign={() => setSheet({})}
+        onImage={() => imageInput.current?.click()}
       />
+      <input
+        ref={imageInput}
+        type="file"
+        accept="image/png,image/jpeg"
+        hidden
+        aria-label="Choose an image to place"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) void placeImageFile(f);
+        }}
+      />
+      {notice && (
+        <div className="notice" role="alert">
+          {notice}
+          <button type="button" onClick={clearNotice}>Dismiss</button>
+        </div>
+      )}
       <div className="scroller" ref={setScrollerEl}>
         <div
           className="pages"
@@ -240,7 +274,7 @@ export function Editor({ open, fileName, onClose, onSignField = noop }: Props) {
                   values={fields}
                   zoom={zoomFor(i)}
                   dispatch={dispatch}
-                  onSignField={onSignField}
+                  onSignField={(field) => setSheet({ field })}
                 />
                 <ItemLayer
                   index={i}
@@ -262,6 +296,15 @@ export function Editor({ open, fileName, onClose, onSignField = noop }: Props) {
             ))}
         </div>
       </div>
+      {sheet && (
+        <SignatureSheet
+          onClose={() => setSheet(null)}
+          onPlace={(sig) => {
+            setSheet(null);
+            placeSignature(sig, sheet.field);
+          }}
+        />
+      )}
     </div>
   );
 }
