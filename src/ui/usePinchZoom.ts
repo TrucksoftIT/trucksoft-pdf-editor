@@ -46,8 +46,12 @@ export function usePinchZoom(ref: RefObject<HTMLElement | null>, handlers: Pinch
       const m = measure(e);
       // Pan first: a zoom that follows re-anchors the scroll to the midpoint itself, so the two agree,
       // and a pure pan (distance unchanged) still moves.
-      el.scrollLeft -= m.mid.x - start.mid.x;
-      el.scrollTop -= m.mid.y - start.mid.y;
+      // Only when the move is cancelable: if a one-finger native scroll was already under way, the
+      // browser keeps scrolling and ignores preventDefault, so panning here too would double the speed.
+      if (e.cancelable) {
+        el.scrollLeft -= m.mid.x - start.mid.x;
+        el.scrollTop -= m.mid.y - start.mid.y;
+      }
       start.mid = m.mid;
       latest.current.onZoom(start.zoom * (m.dist / start.dist), m.mid);
     };

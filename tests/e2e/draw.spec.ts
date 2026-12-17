@@ -224,4 +224,22 @@ test.describe('two fingers while a drawing tool is active (phone)', () => {
     await expect.poll(async () => (await page.locator('[data-page="0"]').boundingBox())!.width).toBeGreaterThan(w0 * 1.5);
     await expect(strokes(page)).toHaveCount(0);
   });
+
+  test('Select mode: a second finger joining a native scroll does not double the pan', async ({ page }) => {
+    await openFixture(page, 'mixed.pdf');
+    const scroller = page.locator('.scroller');
+    const cdp = await page.context().newCDPSession(page);
+    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: { x: number; y: number; id: number }[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    await send('touchStart', [{ x: 150, y: 450, id: 1 }]);
+    for (let y = 430; y >= 350; y -= 20) await send('touchMove', [{ x: 150, y, id: 1 }]); // native scroll begins
+    await page.waitForTimeout(100);
+    const before = await scroller.evaluate((el) => el.scrollTop);
+    await send('touchStart', [{ x: 150, y: 350, id: 1 }, { x: 250, y: 350, id: 2 }]);
+    for (let y = 330; y >= 170; y -= 20) await send('touchMove', [{ x: 150, y, id: 1 }, { x: 250, y, id: 2 }]);
+    // Read before lifting: a native fling after touchEnd would add distance unrelated to the pan.
+    const moved = (await scroller.evaluate((el) => el.scrollTop)) - before;
+    await send('touchEnd', []);
+    // The fingers travelled 180 px; native scroll alone matches that, a second manual pan would give ~360.
+    expect(moved).toBeLessThan(180 * 1.3);
+  });
 });
