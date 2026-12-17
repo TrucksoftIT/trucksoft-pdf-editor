@@ -1,4 +1,5 @@
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
+import { pickTool, toolButton } from './helpers';
 
 const A4_W = 595;
 
@@ -10,7 +11,7 @@ async function open(page: Page, name: string) {
 
 const pageBox = async (page: Page, index = 0) => (await page.locator(`[data-page="${index}"]`).boundingBox())!;
 const isTouch = (info: TestInfo) => info.project.name === 'mobile-chrome';
-const tool = (page: Page, name: string) => page.locator('.toolbar').getByRole('button', { name, exact: true });
+const tool = toolButton;
 
 // Page-point helpers: the tests think in PDF view points and convert at the current zoom.
 async function toScreen(page: Page, x: number, y: number) {
@@ -49,7 +50,7 @@ const items = (page: Page, kind?: string) => page.locator(kind ? `[data-item-id]
 
 test('text snaps to the baseline of the label it is tapped beside', async ({ page }, info) => {
   await open(page, 'label.pdf');
-  await tool(page, 'Text').click();
+  await pickTool(page, 'Text');
   // "Full name:" sits at x 72..~127, baseline 142 in view points; tap 20 pt to its right.
   const at = await toScreen(page, 147, 138);
   await tapAt(page, info, at.x, at.y);
@@ -69,14 +70,14 @@ test('a text box opened and abandoned leaves nothing behind', async ({ page }, i
   await open(page, 'label.pdf');
   const at = await toScreen(page, 300, 230);
 
-  await tool(page, 'Text').click();
+  await pickTool(page, 'Text');
   await tapAt(page, info, at.x, at.y);
   await page.locator('.draft input[type=text]').fill('x');
   await page.locator('.draft input[type=text]').fill('');
   await page.keyboard.press('Enter');
   await expect(page.locator('.draft')).toHaveCount(0);
 
-  await tool(page, 'Text').click();
+  await pickTool(page, 'Text');
   await tapAt(page, info, at.x, at.y);
   await expect(page.locator('.draft')).toHaveCount(1);
   await page.locator('.draft input[type=text]').fill('typed then cancelled');
@@ -89,7 +90,7 @@ test('a text box opened and abandoned leaves nothing behind', async ({ page }, i
 
 test('dragging an item moves it and Undo puts it back', async ({ page }, info) => {
   await open(page, 'label.pdf');
-  await tool(page, 'Tick').click();
+  await pickTool(page, 'Tick');
   const at = await toScreen(page, 300, 200);
   await tapAt(page, info, at.x, at.y);
   const tick = items(page, 'tick');
@@ -117,7 +118,7 @@ test('dragging an item moves it and Undo puts it back', async ({ page }, info) =
 
 test('a red tick, a dragged box, and Delete removes the selected one', async ({ page }, info) => {
   await open(page, 'label.pdf');
-  await tool(page, 'Tick').click();
+  await pickTool(page, 'Tick');
   await page.locator('.toolbar').getByRole('button', { name: 'Red', exact: true }).click();
   const t = await toScreen(page, 200, 180);
   await tapAt(page, info, t.x, t.y);
@@ -125,7 +126,7 @@ test('a red tick, a dragged box, and Delete removes the selected one', async ({ 
   await expect(tick).toHaveCount(1);
   await expect(tick).toHaveAttribute('data-color', 'red');
 
-  await tool(page, 'Box').click();
+  await pickTool(page, 'Box');
   const a = await toScreen(page, 250, 220);
   const b = await toScreen(page, 380, 260);
   await dragAt(page, info, a, b);
@@ -147,7 +148,7 @@ test('a red tick, a dragged box, and Delete removes the selected one', async ({ 
 test('double-clicking text edits it', async ({ page }, info) => {
   test.skip(isTouch(info), 'double-tap is the same two-click path; the mouse project covers it');
   await open(page, 'label.pdf');
-  await tool(page, 'Text').click();
+  await pickTool(page, 'Text');
   const at = await toScreen(page, 300, 230);
   await tapAt(page, info, at.x, at.y);
   await page.locator('.draft input[type=text]').fill('Ada');
@@ -192,7 +193,7 @@ test('the toolbar is at the bottom on a phone and under the top bar on desktop',
 
 test('a corner handle resizes the box, and is at least 44 px on touch', async ({ page }, info) => {
   await open(page, 'label.pdf');
-  await tool(page, 'Box').click();
+  await pickTool(page, 'Box');
   await dragAt(page, info, await toScreen(page, 250, 200), await toScreen(page, 330, 240));
   const box = items(page, 'rect');
   await expect(box).toHaveAttribute('data-selected', 'true');
@@ -214,7 +215,7 @@ test('a corner handle resizes the box, and is at least 44 px on touch', async ({
 test('a second finger landing mid-drag abandons the move', async ({ page }, info) => {
   test.skip(!isTouch(info), 'pinch is touch only');
   await open(page, 'label.pdf');
-  await tool(page, 'Tick').click();
+  await pickTool(page, 'Tick');
   const at = await toScreen(page, 300, 200);
   await tapAt(page, info, at.x, at.y);
   const tick = items(page, 'tick');
@@ -248,7 +249,7 @@ test('on a 375x667 phone the pages keep at least 60% of the height for every too
   await page.setViewportSize({ width: 375, height: 667 });
   await open(page, 'label.pdf');
   for (const name of ['Select', 'Text', 'Tick']) {
-    await tool(page, name).click();
+    await pickTool(page, name);
     const s = (await page.locator('.scroller').boundingBox())!;
     expect(s.height, name).toBeGreaterThanOrEqual(0.6 * 667);
   }
@@ -257,7 +258,7 @@ test('on a 375x667 phone the pages keep at least 60% of the height for every too
 test('Enter still commits typed text when the snap data cannot be loaded', async ({ page }, info) => {
   await page.route('**/textLines-*.js', (r) => r.abort());
   await open(page, 'label.pdf');
-  await tool(page, 'Text').click();
+  await pickTool(page, 'Text');
   const at = await toScreen(page, 147, 138);
   await tapAt(page, info, at.x, at.y);
   await page.locator('.draft input[type=text]').fill('Ada');
@@ -268,7 +269,7 @@ test('Enter still commits typed text when the snap data cannot be loaded', async
 
 test('a placed tick stays selected, so it can be recoloured or deleted at once', async ({ page }, info) => {
   await open(page, 'label.pdf');
-  await tool(page, 'Cross').click();
+  await pickTool(page, 'Cross');
   const at = await toScreen(page, 300, 200);
   await tapAt(page, info, at.x, at.y);
   const cross = items(page, 'cross');

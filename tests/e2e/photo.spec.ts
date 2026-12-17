@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openFixture, toolButton } from './helpers';
+import { openFixture, pickTool } from './helpers';
 
 // Bytes of a JPEG that Chrome encodes from a 4000x3000 canvas (12 MP, like a phone camera), with an
 // EXIF Orientation=6 segment spliced in. Built here, not committed: a 12 MP fixture would be megabytes.
@@ -48,7 +48,7 @@ test('a sideways 12 MP photo of a signature comes out upright, at most 1200 px w
   const photo = await sidewaysPhoto(page);
   expect(photo.length).toBeGreaterThan(1000);
 
-  await toolButton(page, 'Sign').click();
+  await pickTool(page, 'Signature');
   const sheet = page.locator('.sheet');
   await sheet.getByRole('button', { name: 'Upload photo' }).click();
   const t0 = Date.now();

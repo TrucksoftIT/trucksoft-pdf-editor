@@ -108,26 +108,33 @@ button svg { flex: none; }
 
 /* Toolbar: under the top bar on desktop, at the bottom within thumb reach on phones. */
 .topbar { order: 0; }
-.toolbar { order: 1; display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 4px 8px; border-bottom: 1px solid var(--border); background: var(--bg); }
 .scroller { order: 2; }
-.tool-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.tool-row > * { flex: none; }
-.toolbar button { padding: 0 10px; }
-.toolbar button[aria-pressed='true'] { background: var(--brand); border-color: var(--brand); color: #fff; }
-.toolbar button.danger { border-color: var(--danger); color: var(--danger); }
-.tool-split { display: inline-flex; }
-.tool-split > button:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; display: inline-flex; align-items: center; gap: 6px; }
-.tool-split > .tool-more { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 0; padding: 0 8px; }
-.tool-dot { width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.45); }
-.tool-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+.tool-split { display: inline-flex; align-items: center; }
+.ib .tool-dot { position: absolute; right: 5px; bottom: 5px; width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--surface); }
+.ib { position: relative; }
+.ib.tool-more { width: 18px; color: var(--muted); }
+.tool-actions { display: flex; align-items: center; gap: 2px; flex: none; }
 .tool-options { display: flex; align-items: center; gap: 4px; min-width: 0; }
-@media (max-width: 640px), (pointer: coarse) {
-  .toolbar { flex-direction: column; flex-wrap: nowrap; gap: 0; }
-  .tool-row { flex-wrap: nowrap; overflow-x: auto; }
-  .tool-row-actions { overflow: visible; }
-  .tool-options { flex: 1; overflow-x: auto; }
-  .toolbar { order: 3; border-bottom: 0; border-top: 1px solid var(--border); padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
-}
+
+/* Desktop: a row of white pills, each group with a small grey label. */
+.toolbar-desk { order: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 14px 10px; }
+.group-label { font-size: 11px; color: var(--muted); padding: 0 6px 0 8px; user-select: none; }
+.toolbar-desk .tool-options { padding: 0 6px; }
+.toolbar-desk .tool-actions { margin-left: auto; }
+.toolbar-desk .tool-actions .tipwrap:last-child .tip { left: auto; right: 0; transform: none; }
+
+/* Phone: a bottom bar, with the open group's tray (or the options, Redo and Delete) in one row above it. */
+.toolbar-phone { order: 3; display: flex; flex-direction: column; background: var(--surface); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); }
+.tool-context { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--border); }
+.tool-tray { justify-content: center; gap: 2px; }
+.tool-context .tool-options { flex: 1; overflow-x: auto; scrollbar-width: none; }
+.tool-bar { display: flex; align-items: center; justify-content: space-around; padding: 4px 4px 6px; }
+.toolbar-phone .ib.tool-more { width: 30px; }
+@media (pointer: coarse) { .toolbar-phone .ib.tool-more { width: 44px; } }
+/* Tooltips here open upwards, over the pages, and stay on screen at both edges. */
+.toolbar-phone .tip { top: auto; bottom: calc(100% + 6px); }
+.tool-bar > .tipwrap:first-child .tip { left: 0; transform: none; }
+.tool-bar > .tipwrap:last-child .tip, .tool-context .tool-actions .tipwrap:last-child .tip { left: auto; right: 0; transform: none; }
 
 /* Colour and thickness pickers */
 .swatches { display: flex; gap: 2px; }

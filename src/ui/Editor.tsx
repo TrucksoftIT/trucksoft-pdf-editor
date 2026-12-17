@@ -8,7 +8,7 @@ import type { FormField } from '../pdf/forms';
 import type { TextLine } from '../pdf/textLines';
 import { PageView } from './PageView';
 import { usePinchZoom } from './usePinchZoom';
-import { Toolbar, type Tool } from './Toolbar';
+import { TOOL_KEYS, Toolbar, type Tool } from './Toolbar';
 import { ItemLayer, type Snap } from './ItemLayer';
 import { FieldLayer } from './FieldLayer';
 import { SignatureSheet } from './SignatureSheet';
@@ -252,6 +252,9 @@ export function Editor({ open, fileName, onClose }: Props) {
       } else if (mod && e.key.toLowerCase() === 'y') {
         e.preventDefault();
         dispatch({ type: 'redo' });
+      } else if (!mod && !e.altKey && e.key.length === 1 && TOOL_KEYS[e.key.toLowerCase()]) {
+        e.preventDefault();
+        selectTool(TOOL_KEYS[e.key.toLowerCase()]);
       }
     };
     window.addEventListener('keydown', onKey);

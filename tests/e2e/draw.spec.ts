@@ -1,5 +1,5 @@
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
-import { isTouch, openFixture, strokeAcross, toolButton } from './helpers';
+import { isTouch, openFixture, pickTool, strokeAcross, toolButton } from './helpers';
 
 const A4_W = 595;
 const strokes = (page: Page) => page.locator('[data-item-id][data-kind="stroke"]');
@@ -21,8 +21,8 @@ async function dragView(page: Page, info: TestInfo, from: [number, number], to: 
 }
 
 async function choosePen(page: Page, colour: string, thickness: number) {
-  await toolButton(page, 'Pen').click();
-  await toolButton(page, 'Pen').click(); // tapping the active tool again opens its options
+  await pickTool(page, 'Pen');
+  await pickTool(page, 'Pen'); // tapping the active tool again opens its options
   await page.getByRole('button', { name: colour, exact: true }).click();
   await page.getByRole('button', { name: `Thickness ${thickness}`, exact: true }).click();
 }
@@ -41,9 +41,9 @@ test('a red, thickness 5 pen line is one stroke; undo removes it and redo brings
 
 test('a marker stroke is 35% opaque and sits beneath the other items', async ({ page }, info) => {
   await openFixture(page, 'label.pdf');
-  await toolButton(page, 'Pen').click();
+  await pickTool(page, 'Pen');
   await dragView(page, info, [100, 180], [300, 180]);
-  await toolButton(page, 'Marker').click();
+  await pickTool(page, 'Marker');
   // "Full name:" sits at x 72..127, baseline 142.
   await dragView(page, info, [60, 138], [140, 138]);
   const marker = page.locator('[data-item-id][data-kind="stroke"][data-color="yellow"]');
@@ -57,11 +57,11 @@ test('a marker stroke is 35% opaque and sits beneath the other items', async ({ 
 
 test('the eraser removes whole strokes it crosses, in one undo step', async ({ page }, info) => {
   await openFixture(page, 'label.pdf');
-  await toolButton(page, 'Pen').click();
+  await pickTool(page, 'Pen');
   for (const y of [140, 180, 220]) await dragView(page, info, [100, y], [300, y]);
   await expect(strokes(page)).toHaveCount(3);
 
-  await toolButton(page, 'Eraser').click();
+  await pickTool(page, 'Eraser');
   await dragView(page, info, [200, 125], [200, 195], 20);
   await expect(strokes(page)).toHaveCount(1);
 
@@ -71,9 +71,9 @@ test('the eraser removes whole strokes it crosses, in one undo step', async ({ p
 
 test('an eraser drag that touches nothing adds no undo step', async ({ page }, info) => {
   await openFixture(page, 'label.pdf');
-  await toolButton(page, 'Pen').click();
+  await pickTool(page, 'Pen');
   await dragView(page, info, [100, 180], [300, 180]);
-  await toolButton(page, 'Eraser').click();
+  await pickTool(page, 'Eraser');
   await dragView(page, info, [100, 300], [300, 300]);
   await expect(strokes(page)).toHaveCount(1);
   await toolButton(page, 'Undo').click(); // undoes the pen line, not a phantom erase
@@ -82,14 +82,14 @@ test('an eraser drag that touches nothing adds no undo step', async ({ page }, i
 
 test('the eraser leaves text and signatures alone', async ({ page }, info) => {
   await openFixture(page, 'label.pdf');
-  await toolButton(page, 'Text').click();
+  await pickTool(page, 'Text');
   const at = await toScreen(page, 300, 230);
   if (isTouch(info)) await page.touchscreen.tap(at.x, at.y);
   else await page.mouse.click(at.x, at.y);
   await page.locator('.draft input[type=text]').fill('Ada Obi');
   await page.keyboard.press('Enter');
 
-  await toolButton(page, 'Sign').click();
+  await pickTool(page, 'Signature');
   const sheet = page.locator('.sheet');
   await sheet.getByRole('button', { name: 'Draw new' }).click();
   const pad = (await page.locator('.drawpad-canvas').boundingBox())!;
@@ -105,11 +105,11 @@ test('the eraser leaves text and signatures alone', async ({ page }, info) => {
   const txt = (await page.locator('[data-kind="text"]').boundingBox())!;
   const left = Math.min(ink.x, txt.x) - 10;
   const right = Math.max(ink.x + ink.width, txt.x + txt.width) + 10;
-  await toolButton(page, 'Pen').click();
+  await pickTool(page, 'Pen');
   const y1 = ink.y + ink.height / 2;
   await strokeAcross(page, info, Array.from({ length: 10 }, (_, i) => ({ x: left + ((right - left) * i) / 9, y: y1 })));
   await expect(strokes(page)).toHaveCount(1);
-  await toolButton(page, 'Eraser').click();
+  await pickTool(page, 'Eraser');
   for (const box of [ink, txt]) {
     const y = box.y + box.height / 2;
     await strokeAcross(page, info, Array.from({ length: 10 }, (_, i) => ({ x: left + ((right - left) * i) / 9, y })));
@@ -125,28 +125,28 @@ test('the last pen colour and thickness are remembered after a reload', async ({
   await page.reload();
   await page.locator('input[type=file]').setInputFiles('tests/fixtures/label.pdf');
   await expect(page.locator('[data-page="0"]')).toBeVisible();
-  await toolButton(page, 'Pen').click();
-  await toolButton(page, 'Pen options').click();
+  await pickTool(page, 'Pen');
+  await pickTool(page, 'Pen options');
   await expect(page.getByRole('button', { name: 'Dark Blue', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'Thickness 8', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('the marker has its own palette and remembers it separately', async ({ page }) => {
   await openFixture(page, 'label.pdf');
-  await toolButton(page, 'Marker options').click();
+  await pickTool(page, 'Marker options');
   await expect(page.getByRole('group', { name: 'Colour' }).getByRole('button')).toHaveCount(5);
   await expect(page.getByRole('group', { name: 'Thickness' }).getByRole('button')).toHaveCount(3);
   await expect(page.getByRole('button', { name: 'Yellow', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'Thickness 14', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Pink', exact: true }).click();
-  await toolButton(page, 'Pen options').click();
+  await pickTool(page, 'Pen options');
   await expect(page.getByRole('group', { name: 'Colour' }).getByRole('button')).toHaveCount(8);
   await expect(page.getByRole('button', { name: 'Blue', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('a drawn stroke can be selected, recoloured and deleted with Select', async ({ page }, info) => {
   await openFixture(page, 'label.pdf');
-  await toolButton(page, 'Pen').click();
+  await pickTool(page, 'Pen');
   await dragView(page, info, [100, 180], [300, 180]);
   await toolButton(page, 'Select').click();
   const at = await toScreen(page, 200, 180);
@@ -163,7 +163,7 @@ test('Delete stays on screen on a 375 px phone once an item is selected', async 
   await page.setViewportSize({ width: 375, height: 667 });
   await openFixture(page, 'label.pdf');
   // A dragged box is selected as soon as it is drawn.
-  await toolButton(page, 'Box').click();
+  await pickTool(page, 'Box');
   await dragView(page, info, [250, 200], [380, 240], 6);
   await expect(page.locator('[data-item-id][data-kind="rect"]')).toHaveAttribute('data-selected', 'true');
   const del = toolButton(page, 'Delete');
@@ -186,7 +186,7 @@ test.describe('two fingers while a drawing tool is active (phone)', () => {
 
   test('a two-finger drag scrolls the document and draws nothing', async ({ page }) => {
     await openFixture(page, 'mixed.pdf');
-    await toolButton(page, 'Pen').click();
+    await pickTool(page, 'Pen');
     const scroller = page.locator('.scroller');
     const top0 = await scroller.evaluate((el) => el.scrollTop);
     const cdp = await page.context().newCDPSession(page);
@@ -202,7 +202,7 @@ test.describe('two fingers while a drawing tool is active (phone)', () => {
 
   test('a second finger landing mid-stroke drops the stroke', async ({ page }) => {
     await openFixture(page, 'label.pdf');
-    await toolButton(page, 'Pen').click();
+    await pickTool(page, 'Pen');
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 100, y: 300, id: 1 }] });
     for (let x = 110; x <= 160; x += 10) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: 300, id: 1 }] });
@@ -215,7 +215,7 @@ test.describe('two fingers while a drawing tool is active (phone)', () => {
 
   test('a pinch changes the page width and draws nothing', async ({ page }) => {
     await openFixture(page, 'label.pdf');
-    await toolButton(page, 'Pen').click();
+    await pickTool(page, 'Pen');
     const w0 = (await page.locator('[data-page="0"]').boundingBox())!.width;
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: two(200, 250, 30) });

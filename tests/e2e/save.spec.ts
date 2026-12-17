@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { openFixture, isTouch, strokeAcross, toolButton } from './helpers';
+import { isTouch, openFixture, pickTool, strokeAcross } from './helpers';
 
 const A4_W = 595;
 
@@ -11,7 +11,7 @@ async function tapAt(page: Page, info: TestInfo, x: number, y: number) {
 }
 
 async function addName(page: Page, info: TestInfo, text: string) {
-  await toolButton(page, 'Text').click();
+  await pickTool(page, 'Text');
   const b = (await page.locator('[data-page="0"]').boundingBox())!;
   const z = b.width / A4_W;
   // "Full name:" ends near x 127, baseline 142; tap 20 pt to its right.
@@ -21,7 +21,7 @@ async function addName(page: Page, info: TestInfo, text: string) {
 }
 
 async function addSignature(page: Page, info: TestInfo) {
-  await toolButton(page, 'Sign').click();
+  await pickTool(page, 'Signature');
   const sheet = page.locator('.sheet');
   await sheet.getByRole('button', { name: 'Draw new' }).click();
   const b = (await page.locator('.drawpad-canvas').boundingBox())!;
@@ -157,7 +157,7 @@ test('the page warns before closing only while there are unsaved changes', async
   await expect.poll(fires).toBe(true);
   await save(page);
   await expect.poll(fires).toBe(false);
-  await toolButton(page, 'Tick').click();
+  await pickTool(page, 'Tick');
   const b = (await page.locator('[data-page="0"]').boundingBox())!;
   // Near the top: the page centre can be below the fold on a desktop viewport.
   await tapAt(page, info, b.x + b.width / 2, b.y + 250);
@@ -217,7 +217,7 @@ test('Save still works when, after opening, the app files can no longer be fetch
   // The old build's files are gone from the server.
   await page.route(/\/assets\/|\/fonts\//, (r) => r.abort());
 
-  await toolButton(page, 'Tick').click();
+  await pickTool(page, 'Tick');
   const b = (await page.locator('[data-page="0"]').boundingBox())!;
   await tapAt(page, info, b.x + b.width / 2, b.y + 250);
   await expect(page.locator('[data-item-id][data-kind="tick"]')).toHaveCount(1);
@@ -234,7 +234,7 @@ test('a font that failed to load when the editor opened is fetched again at save
   await openFixture(page, 'label.pdf');
   await failed;
   blocked = false;
-  await toolButton(page, 'Tick').click();
+  await pickTool(page, 'Tick');
   const b = (await page.locator('[data-page="0"]').boundingBox())!;
   await tapAt(page, info, b.x + b.width / 2, b.y + 250);
   const saved = await save(page);

@@ -1,6 +1,6 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 import { CSP } from '../../deploy/csp';
-import { drawAndPlaceSignature, isTouch, noShare, openFixture, strokeAcross, toolButton } from './helpers';
+import { drawAndPlaceSignature, isTouch, noShare, openFixture, pickTool, strokeAcross } from './helpers';
 
 const A4_W = 595;
 
@@ -54,7 +54,7 @@ test('a full session (open, edit, both signature kinds, pen, marker, eraser, sav
     return list.map(([x, y]) => ({ x: box.x + x * z, y: box.y + y * z }));
   };
 
-  await toolButton(page, 'Text').click();
+  await pickTool(page, 'Text');
   const [t] = await pts([[300, 620]]);
   if (isTouch(info)) await page.touchscreen.tap(t.x, t.y);
   else await page.mouse.click(t.x, t.y);
@@ -63,7 +63,7 @@ test('a full session (open, edit, both signature kinds, pen, marker, eraser, sav
 
   await drawAndPlaceSignature(page, info);
 
-  await toolButton(page, 'Sign').click();
+  await pickTool(page, 'Signature');
   const sheet = page.locator('.sheet');
   await sheet.getByRole('button', { name: 'Upload photo' }).click();
   await sheet.locator('input[type=file]').setInputFiles('tests/fixtures/sig-photo.jpg');
@@ -73,12 +73,12 @@ test('a full session (open, edit, both signature kinds, pen, marker, eraser, sav
   await expect(page.locator('[data-item-id][data-kind="image"]')).toHaveCount(1);
 
   const drag = async (y: number) => strokeAcross(page, info, await pts(Array.from({ length: 12 }, (_, i): [number, number] => [100 + i * 18, y])));
-  await toolButton(page, 'Pen').click();
+  await pickTool(page, 'Pen');
   await drag(700);
-  await toolButton(page, 'Marker').click();
+  await pickTool(page, 'Marker');
   await drag(740);
   await expect(page.locator('[data-item-id][data-kind="stroke"]')).toHaveCount(2);
-  await toolButton(page, 'Eraser').click();
+  await pickTool(page, 'Eraser');
   await strokeAcross(page, info, await pts(Array.from({ length: 12 }, (_, i): [number, number] => [150, 680 + i * 7])));
   await expect(page.locator('[data-item-id][data-kind="stroke"]')).toHaveCount(0);
 

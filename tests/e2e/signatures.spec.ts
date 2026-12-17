@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
-import { isTouch, openFixture, strokeAcross, toolButton } from './helpers';
+import { isTouch, openFixture, pickTool, strokeAcross, toolButton } from './helpers';
 
 // The EXIF test reads the placed image's bytes with fetch(blob:), which the app's CSP (connect-src 'self') rightly blocks;
 // CSP itself is covered in privacy.spec.ts.
@@ -11,7 +11,7 @@ const rows = (page: Page) => sheet(page).locator('.sig-row');
 const inks = (page: Page) => page.locator('[data-item-id][data-kind="ink"]');
 
 async function openSheet(page: Page) {
-  await toolButton(page, 'Sign').click();
+  await pickTool(page, 'Signature');
   await expect(sheet(page)).toBeVisible();
 }
 

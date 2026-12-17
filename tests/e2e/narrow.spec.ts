@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { drawAndPlaceSignature, isTouch, noShare, openFixture, toolButton } from './helpers';
+import { drawAndPlaceSignature, isTouch, noShare, openFixture, pickTool } from './helpers';
 
 // 375 px is the narrowest phone the app supports (iPhone SE / mini class).
 test.use({ viewport: { width: 375, height: 667 } });
@@ -9,7 +9,7 @@ test('at 375 px wide: open, add text, sign and save, with no sideways page scrol
   await openFixture(page, 'label.pdf');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 
-  await toolButton(page, 'Text').click();
+  await pickTool(page, 'Text');
   const b = (await page.locator('[data-page="0"]').boundingBox())!;
   const z = b.width / 595;
   const x = b.x + 147 * z, y = b.y + 138 * z;

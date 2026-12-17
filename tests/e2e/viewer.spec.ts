@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
+import { pickTool } from './helpers';
 
 const fixture = (name: string) => `tests/fixtures/${name}`;
 
@@ -137,7 +138,7 @@ test('two-finger pinch zooms and keeps the midpoint in place', async ({ page }, 
 test('Close asks before throwing away unsaved edits; Keep editing keeps them, Discard closes', async ({ page }, info) => {
   await open(page, 'label.pdf');
   await expect(page.locator('[data-page="0"]')).toBeVisible();
-  await page.locator('.toolbar').getByRole('button', { name: 'Tick', exact: true }).click();
+  await pickTool(page, 'Tick');
   const b = await pageBox(page, 0);
   if (info.project.name === 'mobile-chrome') await page.touchscreen.tap(b.x + b.width / 2, b.y + 150);
   else await page.mouse.click(b.x + b.width / 2, b.y + 150);

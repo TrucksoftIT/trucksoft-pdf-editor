@@ -9,6 +9,20 @@ export async function openFixture(page: Page, name: string) {
 export const isTouch = (info: TestInfo) => info.project.name === 'mobile-chrome';
 export const toolButton = (page: Page, name: string) => page.locator('.toolbar').getByRole('button', { name, exact: true });
 
+// On a phone most tools sit in a group's tray above the bottom bar; desktop shows them all.
+const GROUP_OF: Record<string, string> = {
+  Text: 'Text', Date: 'Text', Tick: 'Text', Cross: 'Text',
+  Pen: 'Draw', 'Pen options': 'Draw', Marker: 'Draw', 'Marker options': 'Draw', Eraser: 'Draw', Line: 'Draw', Box: 'Draw',
+  Signature: 'Insert', Image: 'Insert',
+};
+
+// Chooses a tool by its name, opening its group's tray first where the layout has one.
+export async function pickTool(page: Page, name: string) {
+  const button = toolButton(page, name);
+  if (!(await button.isVisible()) && GROUP_OF[name]) await toolButton(page, `${GROUP_OF[name]} group`).click();
+  await button.click();
+}
+
 // Draws a polyline. On phones it goes through CDP touch events so the browser decides between
 // scrolling and a pointer stroke, which is exactly what touch-action: none on the pad must win.
 export async function strokeAcross(page: Page, info: TestInfo, pts: { x: number; y: number }[]) {
@@ -32,7 +46,7 @@ export const noShare = (page: Page) => page.addInitScript(() => Object.definePro
 
 // Draws a wavy signature in the pad of an open Sign sheet, saves it, and places it on the page.
 export async function drawAndPlaceSignature(page: Page, info: TestInfo) {
-  await toolButton(page, 'Sign').click();
+  await pickTool(page, 'Signature');
   const sheet = page.locator('.sheet');
   await sheet.getByRole('button', { name: 'Draw new' }).click();
   const b = (await page.locator('.drawpad-canvas').boundingBox())!;
