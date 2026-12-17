@@ -11,6 +11,7 @@ import { Toolbar, type Tool } from './Toolbar';
 import { ItemLayer, type Snap } from './ItemLayer';
 import { FieldLayer } from './FieldLayer';
 import { SignatureSheet } from './SignatureSheet';
+import { SaveBar } from './SaveBar';
 import { usePlacement } from './usePlacement';
 import { loadMarker, loadPen, saveMarker, savePen, type MarkerStyle, type PenStyle } from './drawStyle';
 
@@ -34,6 +35,9 @@ const inTextControl = (t: EventTarget | null) => t instanceof Element && t.close
 export function Editor({ open, fileName, onClose }: Props) {
   const [hist, dispatch] = useReducer(historyReducer, undefined, initialHistory);
   const { items, fields } = hist.present;
+  // The state last opened or saved. States are immutable, so an identity check is the unsaved test.
+  const [savedState, setSavedState] = useState(hist.present);
+  const dirty = hist.present !== savedState;
   const [tool, setTool] = useState<Tool>('select');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [color, setColor] = useState<PenColor>('black');
@@ -209,6 +213,16 @@ export function Editor({ open, fileName, onClose }: Props) {
   };
 
   useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = ''; // Chrome needs this to show its prompt
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (sheet) return; // the open sheet owns the keyboard
       if (e.key === 'Escape') {
@@ -240,6 +254,7 @@ export function Editor({ open, fileName, onClose }: Props) {
         <button type="button" aria-label="Zoom out" onClick={() => zoomTo(factor / STEP)} disabled={factor <= minF + 1e-6}>−</button>
         <span className="zoom-pct" aria-live="polite">{Math.round(current * 100)}%</span>
         <button type="button" aria-label="Zoom in" onClick={() => zoomTo(factor * STEP)} disabled={factor >= maxF - 1e-6}>+</button>
+        <SaveBar open={open} fileName={fileName} state={hist.present} onSaved={setSavedState} />
         <button type="button" onClick={onClose}>Close</button>
       </header>
       <Toolbar

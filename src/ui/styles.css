@@ -121,3 +121,12 @@ button:disabled { opacity: 0.4; }
 .toast { position: sticky; bottom: 0; margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 4px 12px; border-radius: 8px; background: #222; color: #fff; }
 .toast button { background: transparent; color: #fff; border-color: #fff; }
 .notice { order: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; background: #fdecea; color: #b00020; font-weight: 600; }
+
+/* Saving */
+.saving { display: flex; align-items: center; gap: 10px; margin: 0; font-weight: 600; }
+.spinner { width: 18px; height: 18px; border: 3px solid #cfd6e4; border-top-color: #1f5fd1; border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+.bad-chars { font-size: 1.25em; letter-spacing: 0.2em; }
+.modal .error { color: #b00020; }
+.save-error { position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 11; border-radius: 8px; }

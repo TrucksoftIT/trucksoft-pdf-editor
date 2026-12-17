@@ -1,0 +1,68 @@
+import type { FieldValue, Item } from '../model/types';
+
+const FONT_URL = '/fonts/NotoSans-Regular.ttf';
+
+export function outputName(original: string, items: Item[]): string {
+  const base = original.replace(/\.pdf$/i, '');
+  const signed = items.some((i) => (i.kind === 'ink' || i.kind === 'image') && i.isSignature);
+  return `${base}${signed ? '-signed' : '-edited'}.pdf`;
+}
+
+// Every string the exporter will pass to the font: typed text and text-field values.
+export function collectText(items: Item[], fields: Record<string, FieldValue>): string[] {
+  const out: string[] = [];
+  for (const i of items) if (i.kind === 'text') out.push(i.text);
+  for (const v of Object.values(fields)) if (typeof v === 'string') out.push(v);
+  return out;
+}
+
+// Fetched once, on the first save, so the font never costs anything until it is needed.
+let fontJob: Promise<Uint8Array> | null = null;
+export function loadFontBytes(): Promise<Uint8Array> {
+  fontJob ??= fetch(FONT_URL)
+    .then((r) => {
+      if (!r.ok) throw new Error(`font ${r.status}`);
+      return r.arrayBuffer();
+    })
+    .then((b) => new Uint8Array(b))
+    .catch((e) => {
+      fontJob = null; // a failed load must not poison later attempts
+      throw e;
+    });
+  return fontJob;
+}
+
+const pdfFile = (bytes: Uint8Array, name: string) =>
+  // Copy into a plain ArrayBuffer-backed view: File's typings reject a possibly-shared buffer.
+  new File([new Uint8Array(bytes)], name, { type: 'application/pdf' });
+
+export function canShareFiles(): boolean {
+  try {
+    return navigator.canShare?.({ files: [pdfFile(new Uint8Array(), 'probe.pdf')] }) === true;
+  } catch {
+    return false;
+  }
+}
+
+export async function sharePdf(bytes: Uint8Array, name: string): Promise<'shared' | 'cancelled'> {
+  try {
+    await navigator.share({ files: [pdfFile(bytes, name)] });
+    return 'shared';
+  } catch (e) {
+    // Closing the share sheet rejects with AbortError; that is a choice, not a failure.
+    if (e instanceof DOMException && e.name === 'AbortError') return 'cancelled';
+    throw e;
+  }
+}
+
+export function downloadPdf(bytes: Uint8Array, name: string): void {
+  const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  // Revoking at once can cancel the download in some browsers; give it time to start.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
