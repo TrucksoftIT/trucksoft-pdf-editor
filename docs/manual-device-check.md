@@ -1,0 +1,80 @@
+# Manual device check
+
+The automated suite (Vitest and Playwright on desktop Chrome and an emulated Pixel 7) cannot cover
+real touch hardware, real Safari or real viewers. Run this before each release on:
+
+- a real iPhone (Safari), and
+- a mid-range Android phone (Chrome).
+
+Use a PDF from Files (iPhone) or Drive (Android), plus a restricted PDF and a form PDF.
+
+## Test matrix
+
+| Device | Browser | Input | Done | Notes |
+| --- | --- | --- | --- | --- |
+| iPhone | Safari | finger | | |
+| iPhone + Apple Pencil | Safari | pencil | | |
+| Mid-range Android | Chrome | finger | | |
+| Android with stylus (if available) | Chrome | stylus | | |
+| Windows laptop | Chrome | trackpad | | |
+| Windows laptop | Edge | trackpad | | |
+
+## Post-deploy smoke test (on the real server, after every deploy)
+
+Do this on a computer, in Chrome, with the developer tools open (F12) on the Console and Network tabs.
+
+- [ ] Open the deployed address. The "Open a PDF" screen appears. Pass: the Console shows no red errors, and nothing mentioning "Content Security Policy".
+- [ ] Open a normal PDF, then reload the page and open a restricted (no-edit) PDF. Pass: both open and show their pages.
+- [ ] In the Network tab, check that these loaded with status 200 (not red, not blocked): the page's `.js` files, the `pdf.worker...mjs` file, and, for the restricted PDF, the `qpdf...wasm` file. Pass: every request is to the same address as the page, none to another site.
+- [ ] Run the two `curl -I` checks from the README deploy section. Pass: `.mjs` is `text/javascript` and `.wasm` is `application/wasm`.
+- [ ] Add some text, draw a signature, and Save. Pass: the file downloads and still shows no Console errors.
+
+## Install and offline (phones and computers)
+
+Do this on the deployed site, once per release, on the iPhone and the Android phone, and in Chrome or Edge on Windows.
+
+- [ ] Open the site. Pass: after a few seconds a "Ready to work offline." message appears at the top and fades away by itself.
+- [ ] Install it: Android Chrome "Add to Home screen" or "Install app", iPhone Safari Share then "Add to Home Screen", Chrome or Edge the Install icon in the address bar. Pass: an icon with the coloured dots, named "PDF Editor", appears on the home screen or desktop, and opening it shows the editor with no browser address bar.
+- [ ] Switch on aeroplane mode (or turn Wi-Fi off), then close the app completely and open it from its icon. Pass: the "Open a PDF" screen appears.
+- [ ] Still offline, open a PDF, add some text, and Save. Pass: the file downloads or the share sheet opens, and the saved PDF shows the text. Open a restricted PDF as well: it opens too.
+- [ ] Back online, deploy a small change (IT), then open the app and wait a moment. Pass: "A new version is ready." with a Reload button appears and the page you were on is not reloaded by itself. Tap the cross: the bar goes away and your work is still there. Reload the app: the new version runs.
+
+## Checklist (phones)
+
+Opening and viewing
+- [ ] Open a PDF from Files (iPhone) or Drive (Android) with the "Open a PDF" button.
+- [ ] Pinch zoom works on the page and the browser's own page does not zoom (Safari: the toolbar and header stay the same size).
+- [ ] One-finger scroll moves the document; the toolbar stays reachable at 375 px wide.
+- [ ] On iPhone Safari, open the deployed site with the Web Inspector attached (or, without a Mac, simply open a restricted PDF). Pass: the restricted PDF opens and there are no Content Security Policy errors. This proves Safari honours `'wasm-unsafe-eval'` and runs the WASM; if the restricted PDF fails to open on iPhone only, the policy is the first suspect.
+- [ ] A password-protected file shows the exact password message; a restricted (no-edit) file opens.
+
+Text and forms
+- [ ] Add text next to a label; it snaps to the baseline. On iPhone, tapping a colour swatch in the text draft does not commit or close the draft.
+- [ ] Fill a form field, then tick, cross, line and box tools place correctly.
+
+Signatures
+- [ ] Draw a signature with a finger: the page does not scroll or zoom while drawing.
+- [ ] Save it, close the tab, reopen the site: the signature is still in the library.
+- [ ] Upload a camera photo of a signature (taken in portrait and landscape): it comes out upright and cleaned up, and the app does not freeze.
+- [ ] In a private tab, the app shows its "can't save signatures here" message rather than failing silently.
+
+Pen, marker, eraser
+- [ ] Pen and marker work with a finger; marker text stays readable underneath.
+- [ ] With the pen on, a two-finger drag scrolls the page and a second finger landing mid-stroke hands over cleanly (no stray line).
+- [ ] With Apple Pencil or a stylus, the pen takes priority and a resting palm does not draw.
+- [ ] The eraser removes whole strokes only, and Undo restores them.
+
+Saving and sharing
+- [ ] Save shows the Share / Download dialog. Share to WhatsApp and to Files: the file arrives named `<name>-signed.pdf` (or `-edited.pdf` with no signature).
+- [ ] Download in Safari saves a plain PDF that opens.
+- [ ] Open the saved PDF in Adobe Reader, in Chrome and in Edge: text, signatures and strokes sit exactly where the editor showed them.
+- [ ] Print one page: signature and text are in the right place and crisp.
+
+Load
+- [ ] Open a 50-page scanned PDF of about 20 MB: the browser does not crash or reload the tab; scrolling stays usable; saving completes.
+
+## Checklist (Windows Chrome and Edge, trackpad)
+- [ ] Pinch on the trackpad zooms the document, not the browser page.
+- [ ] Two-finger scroll moves the document with the pen tool on.
+- [ ] Save downloads directly (no Share dialog).
+- [ ] The saved file renders the same in Adobe Reader.

@@ -1,0 +1,104 @@
+# TruckSoft PDF Editor
+
+A static, in-browser PDF editor for office staff, on a computer or a phone. Open a PDF, add text
+(snapped next to labels such as "Full name:"), fill form fields, place signatures from a library saved
+on the device (drawn or from a photo), add images, ticks, crosses, lines and boxes, draw with a pen or
+marker and erase those lines, then download or share the finished PDF.
+
+## Privacy promise
+
+Nothing is ever uploaded. Every PDF is read, edited and saved inside the browser. The app makes no
+requests to any host but its own: no CDNs, analytics, error reporting or web fonts. The pdf.js worker,
+the Noto Sans font and the qpdf WASM (used to open restricted PDFs) are bundled files. Saved signatures
+live only in the browser's IndexedDB on that device. This is enforced two ways:
+
+- `tests/e2e/privacy.spec.ts` records every request in a full editing session and fails on any
+  request to another origin, or any request body containing PDF bytes.
+- The Content-Security-Policy (`deploy/csp.ts`, deployed via `deploy/Caddyfile.snippet`) lets the
+  browser itself block anything else. The e2e suite runs under the same policy.
+
+## Develop
+
+Requires Node 22 or newer.
+
+```sh
+npm install
+npm run dev        # Vite dev server
+npm test           # unit tests (Vitest)
+npm run e2e        # Playwright: desktop Chrome and an emulated Pixel 7; builds and previews dist/ first
+npm run build      # type-check, then build to dist/
+npm run fixtures   # regenerate tests/fixtures (only needed when the generator changes)
+```
+
+First e2e run on a machine: `npx playwright install chromium`.
+
+Stop any running `npm run preview` before `npm run e2e`: the suite reuses a server already on port
+4173, and a stale one would serve an old build or an old Content-Security-Policy.
+
+Before a release also run the checks in [`docs/manual-device-check.md`](docs/manual-device-check.md) on a
+real iPhone and Android phone.
+
+## Install as an app
+
+The editor can be installed so it opens from its own icon and keeps working with no signal.
+
+- Chrome or Edge on a computer: open the site, then click the Install icon at the right end of the
+  address bar (or menu, then "Install TruckSoft PDF Editor").
+- Android (Chrome): menu, then "Add to Home screen" (or "Install app").
+- iPhone (Safari): tap Share, then "Add to Home Screen".
+
+After the first visit a short "Ready to work offline." message appears; from then on the app opens, edits
+and saves with no connection. When a new version has been deployed, a bar says "A new version is ready."
+Tap Reload when you have saved your work; it never reloads by itself. Only the app itself is stored on
+the device: PDFs and signatures are never cached by the service worker.
+
+IT: the service worker (`/sw.js`, plus the `/workbox-*.js` file beside it) and `/manifest.webmanifest`
+must be served with `Cache-Control: no-cache`, and the manifest as `application/manifest+json`.
+`deploy/Caddyfile.snippet` does both; a copy that caches `sw.js` leaves phones on an old version. The
+Content-Security-Policy needs no change. `npm run icons` regenerates the PNG icons in `public/icons/`
+from the brand mark (only needed if the mark changes).
+
+## Browser support
+
+Current Safari on iPhone, Chrome on Android, and desktop Chrome and Edge. The
+production build needs WebAssembly and IndexedDB; in a private tab where IndexedDB is unavailable
+the app still edits and saves, but cannot keep a signature library.
+
+## Deploy
+
+IT deploys; no agent or developer script touches the server. Run `npm run build`, copy `dist/` to the
+site folder, and add `deploy/Caddyfile.snippet` to the Caddy configuration (it sets the CSP, SPA
+fallback, cache headers, and the `.mjs` and `.wasm` content types). Change the `root` path in the snippet
+to match the server.
+
+When updating, copy the new files in first, `index.html` last, and only then remove old files from
+`assets/`. Someone with the editor already open is still running the old build, which loads some of
+its old `assets/` files later; deleting them first would break that session, and a new `index.html`
+that arrives before its `assets/` would load files that are not there yet. A missing `assets/` file
+is a plain 404 (never `index.html`), so a mistake shows up as an error rather than as a broken page.
+
+After deploying, check the two content types the app needs (replace the host with the real one):
+
+```sh
+curl -sI https://pdf.trucksoft.com.ng/assets/<file>.mjs  | grep -i content-type   # text/javascript
+curl -sI https://pdf.trucksoft.com.ng/assets/<file>.wasm | grep -i content-type   # application/wasm
+```
+
+(The file names carry a hash; take them from the page's network tab or from `dist/assets/`.) Then run the
+post-deploy smoke test in [`docs/manual-device-check.md`](docs/manual-device-check.md).
+
+## Third-party code
+
+Bundled at runtime (exact versions in `package.json`):
+
+| Package | Licence |
+| --- | --- |
+| pdfjs-dist 4.10.38 | Apache-2.0 |
+| pdf-lib 1.17.1 | MIT |
+| @pdf-lib/fontkit 1.1.1 | MIT |
+| perfect-freehand 1.2.2 | MIT |
+| idb 8.0.0 | ISC |
+| @neslinesli93/qpdf-wasm 0.3.1 (qpdf compiled to WASM) | ISC (wrapper); qpdf itself is Apache-2.0 |
+| react, react-dom 18.3.1 | MIT |
+
+Font: Noto Sans Regular, SIL Open Font License 1.1 (`public/fonts/OFL.txt`).
