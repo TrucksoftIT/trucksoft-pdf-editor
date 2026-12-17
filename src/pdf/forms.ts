@@ -2,6 +2,7 @@ import { PDFCheckBox, PDFDropdown, PDFField, PDFFont, PDFForm, PDFOptionList, PD
 import type { PDFDocument } from 'pdf-lib';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { pdfToView } from './coords';
+import { stripUnsupportedChars } from './glyphs';
 import type { FieldValue, PageGeom, ViewRect } from '../model/types';
 
 export type FormField = {
@@ -92,13 +93,13 @@ function flattenField(form: PDFForm, field: PDFField): void {
   form.removeField(field);
 }
 
-export function applyFields(pdf: PDFDocument, values: Record<string, FieldValue>, font: PDFFont): void {
+export function applyFields(pdf: PDFDocument, values: Record<string, FieldValue>, font: PDFFont, fontBytes: Uint8Array): void {
   const form = pdf.getForm();
   const filled: PDFField[] = [];
   for (const field of form.getFields()) {
     const v = values[field.getName()];
     if (!isFilled(v)) continue; // unfilled stays live; unknown names in `values` are never visited
-    if (field instanceof PDFTextField && typeof v === 'string') field.setText(v);
+    if (field instanceof PDFTextField && typeof v === 'string') field.setText(stripUnsupportedChars(v, fontBytes)); // the warning promises these are left out; drawing them would throw or show boxes
     else if (field instanceof PDFCheckBox && v === true) field.check();
     else if ((field instanceof PDFDropdown || field instanceof PDFOptionList) && typeof v === 'string') {
       // A stale value that is not one of the options would throw; leave such a field live.

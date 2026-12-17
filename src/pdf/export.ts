@@ -104,7 +104,7 @@ export async function exportPdf(input: ExportInput): Promise<Uint8Array> {
   pdf.registerFontkit(fontkit);
   const font = await pdf.embedFont(input.fontBytes, { subset: true });
   // Fill and flatten before drawing items so added content sits on top of the flattened values.
-  applyFields(pdf, input.fields, font);
+  applyFields(pdf, input.fields, font, input.fontBytes);
 
   const images = new Map<Item, PDFImage>();
   for (const item of input.items) {

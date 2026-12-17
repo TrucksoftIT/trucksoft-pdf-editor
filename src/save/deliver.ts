@@ -8,12 +8,19 @@ export function outputName(original: string, items: Item[]): string {
   return `${base}${signed ? '-signed' : '-edited'}.pdf`;
 }
 
-// Every string the exporter will pass to the font: typed text and text-field values.
-export function collectText(items: Item[], fields: Record<string, FieldValue>): string[] {
+// Every string the exporter draws with the font: typed text and the values of text fields.
+// Dropdown, list and radio values are chosen from the PDF's own options, never drawn with our font.
+export function collectText(items: Item[], fields: Record<string, FieldValue>, textFieldNames: ReadonlySet<string>): string[] {
   const out: string[] = [];
   for (const i of items) if (i.kind === 'text') out.push(i.text);
-  for (const v of Object.values(fields)) if (typeof v === 'string') out.push(v);
+  for (const [name, v] of Object.entries(fields)) if (typeof v === 'string' && textFieldNames.has(name)) out.push(v);
   return out;
+}
+
+// Phones and tablets get a share sheet; computers always download. Desktop Chrome on Windows
+// reports canShare({files}) as true, but a computer user expects the file in Downloads.
+export function isPhoneLike(): boolean {
+  return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 }
 
 // Fetched once, on the first save, so the font never costs anything until it is needed.
@@ -38,7 +45,7 @@ const pdfFile = (bytes: Uint8Array, name: string) =>
 
 export function canShareFiles(): boolean {
   try {
-    return navigator.canShare?.({ files: [pdfFile(new Uint8Array(), 'probe.pdf')] }) === true;
+    return  navigator.canShare?.({ files: [pdfFile(new Uint8Array(), 'probe.pdf')] }) === true;
   } catch {
     return false;
   }

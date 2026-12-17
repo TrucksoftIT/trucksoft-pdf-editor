@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import type { OpenResult } from '../pdf/open';
 import type { EditorState } from '../model/types';
-import { canShareFiles, collectText, downloadPdf, loadFontBytes, outputName, sharePdf } from '../save/deliver';
+import type { FormField } from '../pdf/forms';
+import { canShareFiles, collectText, downloadPdf, isPhoneLike, loadFontBytes, outputName, sharePdf } from '../save/deliver';
 
 type Opened = Extract<OpenResult, { ok: true }>;
 
@@ -16,13 +17,14 @@ interface Props {
   open: Opened;
   fileName: string;
   state: EditorState;
+  formFields: FormField[];
   // Called with the exact state that was written out, so edits made later still count as unsaved.
   onSaved: (state: EditorState) => void;
 }
 
 const SAVE_ERROR = "We couldn't save this PDF. Please try again.";
 
-export function SaveBar({ open, fileName, state, onSaved }: Props) {
+export function SaveBar({ open, fileName, state, formFields, onSaved }: Props) {
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const [error, setError] = useState<string | null>(null);
   // The modal covers the editor while saving, so this is also the state the PDF is built from.
@@ -38,7 +40,7 @@ export function SaveBar({ open, fileName, state, onSaved }: Props) {
     try {
       const font = await loadFontBytes();
       const { findUnsupportedChars } = await import('../pdf/glyphs');
-      const chars = findUnsupportedChars(collectText(state.items, state.fields).join('\n'), font);
+      const chars = findUnsupportedChars(collectText(state.items, state.fields, new Set(formFields.filter((f) => f.type === 'text').map((f) => f.name))).join('\n'), font);
       if (chars.length > 0) setPhase({ kind: 'warn', chars, font });
       else await run(font);
     } catch {
@@ -58,7 +60,7 @@ export function SaveBar({ open, fileName, state, onSaved }: Props) {
       const snap = snapshot.current;
       const bytes = await exportPdf({ bytes: open.bytes, pages: open.pages, items: snap.items, fields: snap.fields, fontBytes: font });
       const name = outputName(fileName, snap.items);
-      if (canShareFiles()) {
+      if (isPhoneLike() && canShareFiles()) {
         setPhase({ kind: 'ready', bytes, name });
       } else {
         downloadPdf(bytes, name);

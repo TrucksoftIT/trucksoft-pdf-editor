@@ -254,7 +254,7 @@ export function Editor({ open, fileName, onClose }: Props) {
         <button type="button" aria-label="Zoom out" onClick={() => zoomTo(factor / STEP)} disabled={factor <= minF + 1e-6}>−</button>
         <span className="zoom-pct" aria-live="polite">{Math.round(current * 100)}%</span>
         <button type="button" aria-label="Zoom in" onClick={() => zoomTo(factor * STEP)} disabled={factor >= maxF - 1e-6}>+</button>
-        <SaveBar open={open} fileName={fileName} state={hist.present} onSaved={setSavedState} />
+        <SaveBar open={open} fileName={fileName} state={hist.present} formFields={formFields} onSaved={setSavedState} />
         <button type="button" onClick={onClose}>Close</button>
       </header>
       <Toolbar

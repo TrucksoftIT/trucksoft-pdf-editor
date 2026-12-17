@@ -30,6 +30,17 @@ describe('forms', () => {
     expect(fields.find((f) => f.name === 'agree')!.value).toBe(false);
   });
 
+  test('unsupported characters in a text field are left out instead of failing the export', async () => {
+    const r = await open('form.pdf');
+    const out = await exportPdf({ bytes: r.bytes, pages: r.pages, items: [], fontBytes, fields: { fullName: 'Ada 😀 Obi' } });
+    const again = await openPdf(out);
+    if (!again.ok) throw new Error('reopen failed');
+    const all = (await (await again.doc.getPage(1)).getTextContent()).items.map((i: any) => i.str).join(' ');
+    expect(all).toContain('Ada');
+    expect(all).toContain('Obi');
+    expect(all).not.toContain('😀');
+  });
+
   test('export flattens only the filled fields and leaves the rest live', async () => {
     const r = await open('form.pdf');
     const out = await exportPdf({

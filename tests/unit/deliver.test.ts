@@ -21,8 +21,8 @@ describe('outputName', () => {
 });
 
 describe('collectText', () => {
-  it('gathers typed text and string field values only', () => {
-    expect(collectText([textItem, inkSig], { a: 'Name', b: true })).toEqual(['Ada 😀', 'Name']);
+  it('gathers typed text and text-field values only, not dropdown or checkbox values', () => {
+    expect(collectText([textItem, inkSig], { a: 'Name', b: true, depot: 'Kano' }, new Set(['a']))).toEqual(['Ada 😀', 'Name']);
   });
 });
 

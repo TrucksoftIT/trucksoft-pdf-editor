@@ -95,7 +95,18 @@ test('characters the font cannot draw are named before saving', async ({ page },
   expect(pdf.items.some((i) => i.str.includes('😀'))).toBe(false);
 });
 
-test('shows Share and Download where files can be shared; a cancelled share is not an error', async ({ page }, info) => {
+test('a computer downloads directly even when the browser says it can share files', async ({ page }, info) => {
+  test.skip(isTouch(info), 'phones get the share dialog');
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'canShare', { value: () => true, configurable: true }));
+  await openFixture(page, 'label.pdf');
+  await addName(page, info, 'Ada Obi');
+  const saved = await save(page);
+  expect(saved.name).toBe('label-edited.pdf');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('on a phone, Share and Download are offered; a cancelled share is not an error', async ({ page }, info) => {
+  test.skip(!isTouch(info), 'computers download directly');
   await page.addInitScript(() => {
     const w = window as unknown as { __shared: unknown[]; __abort: boolean };
     w.__shared = [];
@@ -152,4 +163,16 @@ test('the page warns before closing only while there are unsaved changes', async
   await tapAt(page, info, b.x + b.width / 2, b.y + 250);
   await expect(page.locator('[data-item-id][data-kind="tick"]')).toHaveCount(1);
   await expect.poll(fires).toBe(true);
+});
+
+test('an emoji in a form field is named, then left out of the saved PDF', async ({ page }) => {
+  await noShare(page);
+  await openFixture(page, 'form.pdf');
+  await page.getByLabel('fullName', { exact: true }).fill('Ada 😀 Obi');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('😀');
+  const dl = page.waitForEvent('download');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Save anyway' }).click();
+  const pdf = await readPdf(await readFile((await (await dl).path())!));
+  expect(pdf.items.some((i) => i.str.includes('Obi'))).toBe(true);
 });
