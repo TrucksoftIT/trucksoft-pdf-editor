@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import { Minus, Plus, X } from 'lucide-react';
 import type { OpenResult } from '../pdf/open';
 import { viewSize } from '../pdf/coords';
 import { historyReducer, initialHistory } from '../model/history';
@@ -16,6 +17,8 @@ import { DiscardDialog } from './DiscardDialog';
 import { usePlacement } from './usePlacement';
 import { loadMarker, loadPen, saveMarker, savePen, type MarkerStyle, type PenStyle } from './drawStyle';
 import { anchorAt, contentY, type Anchor } from './zoomAnchor';
+import { Brand } from './BrandMark';
+import { IconButton } from './IconButton';
 
 type Opened = Extract<OpenResult, { ok: true }>;
 
@@ -258,12 +261,15 @@ export function Editor({ open, fileName, onClose }: Props) {
   return (
     <div className="editor">
       <header className="topbar">
+        <Brand />
         <span className="file-name" title={fileName}>{fileName}</span>
-        <button type="button" aria-label="Zoom out" onClick={() => zoomTo(factor / STEP)} disabled={factor <= minF + 1e-6}>−</button>
-        <span className="zoom-pct" aria-live="polite">{Math.round(current * 100)}%</span>
-        <button type="button" aria-label="Zoom in" onClick={() => zoomTo(factor * STEP)} disabled={factor >= maxF - 1e-6}>+</button>
+        <div className="pill zoom">
+          <IconButton label="Zoom out" icon={Minus} onClick={() => zoomTo(factor / STEP)} disabled={factor <= minF + 1e-6} />
+          <span className="zoom-pct" aria-live="polite">{Math.round(current * 100)}%</span>
+          <IconButton label="Zoom in" icon={Plus} onClick={() => zoomTo(factor * STEP)} disabled={factor >= maxF - 1e-6} />
+        </div>
         <SaveBar open={open} fileName={fileName} state={hist.present} formFields={formFields} onSaved={setSavedState} />
-        <button type="button" onClick={() => (dirty ? setConfirmClose(true) : onClose())}>Close</button>
+        <IconButton label="Close" tip="Close this PDF" icon={X} onClick={() => (dirty ? setConfirmClose(true) : onClose())} />
       </header>
       <Toolbar
         tool={tool}
