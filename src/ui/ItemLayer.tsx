@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Dispatch, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Dispatch, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react';
+import { flushSync } from 'react-dom';
 import type { Action } from '../model/history';
 import type { BoxColor, Item, PenColor, Point, ViewRect } from '../model/types';
 import { formatDate } from '../lib/date';
@@ -34,6 +35,8 @@ interface Props {
   // undefined = this page's text lines are not loaded yet (first text tap on the page).
   snapNow: (page: number, p: Point) => Snap | null | undefined;
   snapLater: (page: number, p: Point) => Promise<Snap | null>;
+  // While a text box is open this holds its commit, so Save can finish it before reading the state.
+  finishDraft: MutableRefObject<(() => Promise<void>) | null>;
   // Bumped when a pinch starts: any drag or drawing in progress is abandoned without a history entry.
   cancelEpoch: number;
 }
@@ -75,7 +78,7 @@ export function ItemLayer(p: Props) {
 
   const [draft, setDraftState] = useState<Draft | null>(null);
   const draftRef = useRef<Draft | null>(null);
-  const committing = useRef(false);
+  const commitJob = useRef<Promise<void> | null>(null);
   const pendingSnap = useRef<Promise<void> | null>(null);
   const setDraft = (d: Draft | null) => {
     draftRef.current = d;
@@ -140,7 +143,7 @@ export function ItemLayer(p: Props) {
       page: index, x: pt.x, baselineY: pt.y, fontSize: 12, color: p.color,
       text: tool === 'date' ? formatDate(new Date()) : '',
     };
-    committing.current = false;
+    commitJob.current = null;
     const now = p.snapNow(index, pt);
     if (now) {
       setDraft({ ...base, baselineY: now.baselineY, fontSize: now.fontSize });
@@ -192,10 +195,22 @@ export function ItemLayer(p: Props) {
     }
   }
 
-  async function commitDraft() {
-    if (committing.current || !draftRef.current) return;
-    committing.current = true;
-    if (pendingSnap.current) await pendingSnap.current;
+  // Enter, blur and Save can all ask for the same commit; they share one job.
+  function commitDraft(): Promise<void> {
+    if (!draftRef.current) return Promise.resolve();
+    commitJob.current ??= runCommit();
+    return commitJob.current;
+  }
+
+  async function runCommit() {
+    if (pendingSnap.current) {
+      await pendingSnap.current;
+      // Rendered at once: Save reads the editor's state as soon as this job resolves.
+      flushSync(placeDraft);
+    } else placeDraft();
+  }
+
+  function placeDraft() {
     const d = draftRef.current;
     if (!d) return; // cancelled while waiting
     setDraft(null);
@@ -214,6 +229,15 @@ export function ItemLayer(p: Props) {
     p.onTool('select');
   }
 
+  useEffect(() => {
+    if (!draft) return;
+    const { finishDraft } = p;
+    finishDraft.current = commitDraft;
+    return () => {
+      if (finishDraft.current === commitDraft) finishDraft.current = null;
+    };
+  });
+
   function cancelDraft() {
     pendingSnap.current = null;
     setDraft(null);
@@ -222,7 +246,7 @@ export function ItemLayer(p: Props) {
 
   function editText(item: Item) {
     if (item.kind !== 'text') return;
-    committing.current = false;
+    commitJob.current = null;
     setDraft({ page: index, x: item.x, baselineY: item.baselineY, fontSize: item.fontSize, color: item.color, text: item.text, editId: item.id, sizeTouched: true });
   }
 

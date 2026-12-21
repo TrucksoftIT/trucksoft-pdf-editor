@@ -208,6 +208,18 @@ export function Editor({ open, fileName, onClose }: Props) {
     return findSnap.current ? findSnap.current(l, pt) : null;
   };
 
+  // Text still in its box, or waiting for its snap, is not in the history yet. Save goes through here so
+  // it cannot write the PDF without it. The ref is read after the wait, when the closure would be stale.
+  const finishDraft = useRef<(() => Promise<void>) | null>(null);
+  const latest = useRef(hist.present);
+  useLayoutEffect(() => {
+    latest.current = hist.present;
+  }, [hist.present]);
+  const settledState = async () => {
+    await finishDraft.current?.();
+    return latest.current;
+  };
+
   const { placeSignature, placeImageFile, notice, clearNotice } = usePlacement({
     scrollerRef,
     pages: open.pages,
@@ -306,7 +318,7 @@ export function Editor({ open, fileName, onClose }: Props) {
           <span className="zoom-pct" aria-live="polite">{Math.round(current * 100)}%</span>
           <IconButton label="Zoom in" icon={Plus} onClick={() => zoomTo(factor * STEP)} disabled={factor >= maxF - 1e-6} />
         </div>
-        <SaveBar open={open} fileName={fileName} state={hist.present} formFields={formFields} onSaved={setSavedState} />
+        <SaveBar open={open} fileName={fileName} settledState={settledState} formFields={formFields} onSaved={setSavedState} />
         <IconButton label="Close" tip="Close this PDF" icon={X} onClick={() => (dirty ? setConfirmClose(true) : onClose())} />
       </header>
       <Toolbar
@@ -388,6 +400,7 @@ export function Editor({ open, fileName, onClose }: Props) {
                   dispatch={dispatch}
                   snapNow={snapNow}
                   snapLater={snapLater}
+                  finishDraft={finishDraft}
                   cancelEpoch={cancelEpoch}
                 />
               </PageView>

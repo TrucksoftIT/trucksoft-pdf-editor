@@ -18,7 +18,8 @@ type Phase =
 interface Props {
   open: Opened;
   fileName: string;
-  state: EditorState;
+  // The editor's state once any text still being placed is in it.
+  settledState: () => Promise<EditorState>;
   formFields: FormField[];
   // Called with the exact state that was written out, so edits made later still count as unsaved.
   onSaved: (state: EditorState) => void;
@@ -33,11 +34,11 @@ function fieldSizes(fields: FormField[]): Record<string, number> {
   return out;
 }
 
-export function SaveBar({ open, fileName, state, formFields, onSaved }: Props) {
+export function SaveBar({ open, fileName, settledState, formFields, onSaved }: Props) {
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const [error, setError] = useState<string | null>(null);
   // The modal covers the editor while saving, so this is also the state the PDF is built from.
-  const snapshot = useRef(state);
+  const snapshot = useRef<EditorState | null>(null);
   // A second tap while the share sheet is opening makes navigator.share reject with
   // InvalidStateError, which would read as a false "Sharing didn't work".
   const sharing = useRef(false);
@@ -52,10 +53,11 @@ export function SaveBar({ open, fileName, state, formFields, onSaved }: Props) {
 
   async function start() {
     if (busy) return;
-    snapshot.current = state;
     setError(null);
     setPhase({ kind: 'saving' });
     try {
+      const state = await settledState();
+      snapshot.current = state;
       const font = await loadFontBytes();
       const { findUnsupportedChars } = await loadExporter();
       const chars = findUnsupportedChars(collectText(state.items, state.fields, new Set(formFields.filter((f) => f.type === 'text').map((f) => f.name))).join('\n'), font);
@@ -76,7 +78,7 @@ export function SaveBar({ open, fileName, state, formFields, onSaved }: Props) {
     setPhase({ kind: 'saving' });
     try {
       const { exportPdf } = await loadExporter();
-      const snap = snapshot.current;
+      const snap = snapshot.current!;
       const bytes = await exportPdf({
         bytes: open.bytes, pages: open.pages, items: snap.items, fields: snap.fields, fieldSizes: fieldSizes(formFields), fontBytes: font,
       });
@@ -101,7 +103,7 @@ export function SaveBar({ open, fileName, state, formFields, onSaved }: Props) {
     try {
       const result = await sharePdf(p.bytes, p.name);
       if (result === 'shared') {
-        onSaved(snapshot.current);
+        onSaved(snapshot.current!);
         setPhase({ kind: 'idle' });
       } else {
         setPhase({ ...p, error: undefined, sharing: false });
@@ -152,7 +154,7 @@ export function SaveBar({ open, fileName, state, formFields, onSaved }: Props) {
           onClose={() => setPhase({ kind: 'idle' })}
           onDownload={() => {
             downloadPdf(phase.bytes, phase.name);
-            onSaved(snapshot.current);
+            onSaved(snapshot.current!);
             setPhase({ kind: 'idle' });
           }}
           onShare={() => void share(phase)}
