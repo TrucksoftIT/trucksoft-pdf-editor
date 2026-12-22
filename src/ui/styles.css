@@ -170,6 +170,41 @@ button svg { flex: none; }
   .tile { padding: 14px; }
 }
 
+/* Recent PDFs: an opt-in switch, then up to five tiles (a row that scrolls sideways on phones). */
+.recent-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.home .recent-head h2 { margin: 0; }
+.text-btn { border: 0; background: transparent; color: var(--brand); font-weight: 500; padding: 0 10px; }
+@media (hover: hover) { .text-btn:hover:not(:disabled) { background: var(--brand-tint); } }
+.recent-setting { display: flex; align-items: center; gap: 14px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; }
+.recent-setting-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.recent-label { font-weight: 500; cursor: pointer; }
+.recent-help { font-size: 13px; color: var(--muted); line-height: 1.4; }
+.switch { position: relative; flex: none; width: 52px; height: 32px; min-width: 52px; min-height: 32px; padding: 0; border: 0; border-radius: 999px; background: #c3c8cf; transition: background-color 0.15s; }
+/* The track is 32 px tall; the invisible margin around it makes a 44 px target. */
+.switch::after { content: ''; position: absolute; inset: -6px; }
+.switch-knob { position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(16, 24, 40, 0.3); transition: transform 0.15s; }
+.switch[aria-checked='true'] { background: var(--brand); }
+.switch[aria-checked='true'] .switch-knob { transform: translateX(20px); }
+@media (hover: hover) { .switch:hover:not(:disabled) { background: #b3b9c1; } .switch[aria-checked='true']:hover:not(:disabled) { background: var(--brand-hover); } }
+@media (prefers-reduced-motion: reduce) { .switch, .switch-knob { transition: none; } }
+.recent-empty { margin: 12px 0 0; color: var(--muted); font-size: 0.95rem; }
+.recent-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.recent-item { position: relative; min-width: 0; }
+.recent-open { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 3px; padding: 10px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); text-align: left; font-weight: 400; }
+/* A4-shaped, top-aligned: most PDFs are A4 or Letter, and the top of page 1 is what identifies it. */
+.recent-thumb { display: flex; align-items: center; justify-content: center; aspect-ratio: 210 / 297; margin-bottom: 6px; border-radius: 8px; overflow: hidden; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); color: var(--muted); }
+.recent-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.recent-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; font-size: 0.95rem; }
+.recent-when { font-size: 12.5px; color: var(--muted); }
+.recent-unsaved { align-self: flex-start; margin-top: 3px; padding: 2px 8px; border-radius: 999px; background: var(--warm); color: var(--warm-text); font-size: 12px; font-weight: 500; }
+.recent-item .recent-remove { position: absolute; top: 4px; right: 4px; background: rgba(255, 255, 255, 0.94); box-shadow: 0 0 0 1px var(--border); }
+@media (hover: hover) { .recent-remove:hover:not(:disabled) { background: #fff; color: var(--danger); } }
+@media (max-width: 800px) {
+  /* A row the width of the screen that scrolls on its own, so the page itself never scrolls sideways. */
+  .recent-list { display: flex; overflow-x: auto; scroll-snap-type: x proximity; overscroll-behavior-x: contain; margin-left: -16px; margin-right: -16px; padding: 0 16px 4px; scroll-padding: 0 16px; }
+  .recent-item { flex: 0 0 128px; scroll-snap-align: start; }
+}
+
 /* Toolbar: under the top bar on desktop, at the bottom within thumb reach on phones. */
 .topbar { order: 0; }
 .scroller { order: 2; }

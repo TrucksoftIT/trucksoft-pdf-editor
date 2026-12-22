@@ -3,9 +3,11 @@ import { CalendarDays, Download, FileUp, Highlighter, Lock, Signature, TextCurso
 import { Brand } from './BrandMark';
 import { InstallSteps } from './InstallSteps';
 import { useInstall } from './useInstall';
+import { RecentPdfs } from './RecentPdfs';
 
 interface Props {
   onFile: (file: File) => void;
+  onRecent: (id: string) => void;
   message?: string;
   busy?: boolean;
 }
@@ -17,7 +19,7 @@ const TILES: { title: string; line: string; icon: LucideIcon; tint: string }[] =
   { title: 'Draw and highlight', line: 'Pen, marker and eraser, like Edge.', icon: Highlighter, tint: 'red' },
 ];
 
-export function OpenScreen({ onFile, message, busy }: Props) {
+export function OpenScreen({ onFile, onRecent, message, busy }: Props) {
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   // Every action needs a PDF first, so every way in starts at the file picker.
@@ -96,6 +98,8 @@ export function OpenScreen({ onFile, message, busy }: Props) {
           </div>
           {message && <p className="error hero-error" role="alert">{message}</p>}
         </section>
+
+        <RecentPdfs onOpen={onRecent} busy={busy} />
 
         <section className="can-do" aria-labelledby="can-do-title">
           <h2 id="can-do-title">What you can do</h2>

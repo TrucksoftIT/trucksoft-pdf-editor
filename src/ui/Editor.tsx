@@ -3,7 +3,7 @@ import { Minus, Plus, X } from 'lucide-react';
 import type { OpenResult } from '../pdf/open';
 import { viewSize } from '../pdf/coords';
 import { historyReducer, initialHistory } from '../model/history';
-import type { BoxColor, Item, MarkerColor, PenColor, Point } from '../model/types';
+import type { BoxColor, EditorState, Item, MarkerColor, PenColor, Point } from '../model/types';
 import type { FormField } from '../pdf/forms';
 import type { TextLine } from '../pdf/textLines';
 import { PageView } from './PageView';
@@ -19,6 +19,7 @@ import { loadMarker, loadPen, saveMarker, savePen, type MarkerStyle, type PenSty
 import { anchorAt, contentY, type Anchor } from './zoomAnchor';
 import { Brand } from './BrandMark';
 import { IconButton } from './IconButton';
+import { useRecentSync } from '../recents/useRecentSync';
 
 type Opened = Extract<OpenResult, { ok: true }>;
 
@@ -38,17 +39,26 @@ interface Props {
   open: Opened;
   fileName: string;
   onClose: () => void;
+  // Reopened from a Recent tile: the edits to start from, and whether they were never saved.
+  initial?: { state: EditorState; unsaved: boolean };
+  // The Recent PDFs entry this session keeps up to date; null when it is not being kept.
+  recentId?: string | null;
 }
 
 // Delete, Backspace and Ctrl+Z belong to the browser while a text control has focus.
 const inTextControl = (t: EventTarget | null) => t instanceof Element && t.closest('input, textarea, select, [contenteditable="true"]') !== null;
 
-export function Editor({ open, fileName, onClose }: Props) {
-  const [hist, dispatch] = useReducer(historyReducer, undefined, initialHistory);
+export function Editor({ open, fileName, onClose, initial, recentId = null }: Props) {
+  // Restored edits are the present with no undo history behind them.
+  const [hist, dispatch] = useReducer(historyReducer, undefined, () =>
+    initial ? { ...initialHistory(), present: initial.state } : initialHistory(),
+  );
   const { items, fields } = hist.present;
   // The state last opened or saved. States are immutable, so an identity check is the unsaved test.
-  const [savedState, setSavedState] = useState(hist.present);
+  // Restored edits that were never saved start against a state of their own, so they count as unsaved.
+  const [savedState, setSavedState] = useState(() => (initial?.unsaved ? initialHistory().present : hist.present));
   const dirty = hist.present !== savedState;
+  const recent = useRecentSync(recentId, hist.present, dirty);
   const [tool, setTool] = useState<Tool>('select');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [color, setColor] = useState<PenColor>('black');
@@ -416,7 +426,13 @@ export function Editor({ open, fileName, onClose }: Props) {
             ))}
         </div>
       </div>
-      {confirmClose && <DiscardDialog onKeep={() => setConfirmClose(false)} onDiscard={onClose} />}
+      {confirmClose && <DiscardDialog
+          onKeep={() => setConfirmClose(false)}
+          onDiscard={() => {
+            recent.discard(savedState);
+            onClose();
+          }}
+        />}
       {sheet && (
         <SignatureSheet
           onClose={() => setSheet(null)}

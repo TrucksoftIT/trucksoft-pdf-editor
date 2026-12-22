@@ -10,7 +10,8 @@ marker and erase those lines, then download or share the finished PDF.
 Nothing is ever uploaded. Every PDF is read, edited and saved inside the browser. The app makes no
 requests to any host but its own: no CDNs, analytics, error reporting or web fonts. The pdf.js worker,
 the Noto Sans font and the qpdf WASM (used to open restricted PDFs) are bundled files. Saved signatures
-live only in the browser's IndexedDB on that device. This is enforced two ways:
+live only in the browser's IndexedDB on that device, and so do Recent PDFs, which are off unless the
+person switches them on (see [Recent PDFs](#recent-pdfs)). This is enforced two ways:
 
 - `tests/e2e/privacy.spec.ts` records every request in a full editing session and fails on any
   request to another origin, or any request body containing PDF bytes.
@@ -56,6 +57,27 @@ device's own share panel.
   then shows **Your PDF is ready** with its own **Share** and **Download** buttons; one more tap shares it.
 - A share you cancel is not an error and does not count as saved, so Close still asks before discarding.
 
+## Recent PDFs
+
+The home page has a **Recent** section with a switch, **Remember recent PDFs on this device**. It is off by
+default, because office computers can be shared: while it is off, nothing about the PDFs you open is
+kept anywhere.
+
+- Switched on, the last 5 PDFs you opened are kept in this browser's own storage (IndexedDB) on this
+  device only, together with your edits, including edits you never downloaded or shared. Nothing is
+  uploaded. Anyone using the same browser on the same device can see and open them.
+- Each tile shows page 1, the file name, when it was last edited, and **Not saved yet** when the latest
+  edits have not been downloaded or shared. Tap a tile to carry on where you left off (the usual
+  password, not-a-PDF and digital-signature checks still apply; Undo starts fresh). On a phone, edits
+  are kept within a second of the last change and at once when you switch away, so a phone that closes
+  the app in the background loses at most a moment of work.
+- Only 5 are kept: a sixth pushes out the one edited longest ago. A PDF not edited for 30 days is deleted
+  the next time the app starts. Opening the same file again uses its existing tile. PDFs over 50 MB are
+  not kept (they still open and edit as normal).
+- **X** on a tile removes that PDF; **Clear all** removes them all. Turning the switch off asks first,
+  then deletes every kept PDF.
+- Close, then **Discard**, also throws the edits away from the kept copy.
+
 ## Install as an app
 
 The editor can be installed so it opens from its own icon and keeps working with no signal. The
@@ -86,8 +108,9 @@ PDF Editor is not in the list, uninstall the app and install it again.
 
 After the first visit a short "Ready to work offline." message appears; from then on the app opens, edits
 and saves with no connection. When a new version has been deployed, a bar says "A new version is ready."
-Tap Reload when you have saved your work; it never reloads by itself. Only the app itself is stored on
-the device: PDFs and signatures are never kept by the service worker. The one exception is a PDF shared
+Tap Reload when you have saved your work; it never reloads by itself. Only the app itself is stored by
+the service worker: PDFs and signatures are never kept in its cache (Recent PDFs, when switched on, live in
+IndexedDB, never in the cache, and are never sent anywhere). The one exception is a PDF shared
 from another Android app, which is held only until the editor opens it, then deleted.
 
 IT: the service worker (`/sw.js`, which has the workbox runtime built in) and `/manifest.webmanifest`

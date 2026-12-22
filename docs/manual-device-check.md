@@ -77,6 +77,14 @@ Saving and sharing
 - [ ] Open the saved PDF in Adobe Reader, in Chrome and in Edge: text, signatures and strokes sit exactly where the editor showed them.
 - [ ] Print one page: signature and text are in the right place and crisp.
 
+Recent PDFs
+- [ ] On a fresh install the home page shows **Recent** with the switch off and no tiles. Open and edit a PDF, go back: still no tiles.
+- [ ] Turn the switch on, open a PDF from Files (iPhone) or Drive (Android), add some text and do not save. Then kill the app: swipe it away in the app switcher (or, in the browser, close the tab) within a few seconds of the last change. Reopen the app. Pass: the tile shows page 1, the file name, "Edited today, hh:mm" and "Not saved yet"; tapping it opens the PDF with the text there.
+- [ ] Save or share that PDF, Close, and look at the home page. Pass: the tile no longer says "Not saved yet".
+- [ ] Remove a tile with its X, then Clear all. Pass: X removes that tile at once; Clear all asks once, then removes them all.
+- [ ] Turn the switch off with tiles showing. Pass: it asks "Turn off and delete…"; after yes, close and reopen the app: no tiles, and turning it on again shows the empty message.
+- [ ] At phone width the tiles scroll sideways in their own row; the page itself does not move sideways.
+
 Load
 - [ ] Open a 50-page scanned PDF of about 20 MB: the browser does not crash or reload the tab; scrolling stays usable; saving completes.
 
