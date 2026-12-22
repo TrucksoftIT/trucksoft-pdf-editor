@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { OpenResult } from '../pdf/open';
 import { OpenScreen } from './OpenScreen';
 import { Editor } from './Editor';
 import { PwaStatus } from './PwaStatus';
+import { onLaunchedFile } from './launchQueue';
 
 type Opened = Extract<OpenResult, { ok: true }>;
 
@@ -43,6 +44,10 @@ export function App() {
       opening.current = false;
     }
   }
+
+  // A PDF opened from the computer ("Open with", or the app set as the default for PDFs) takes the same
+  // path as one picked here, with the same checks and warnings.
+  useEffect(() => onLaunchedFile((file) => void onFile(file)), []);
 
   // The document holds a worker and page caches; release them whenever we leave it.
   function backToOpen(opened: Opened) {

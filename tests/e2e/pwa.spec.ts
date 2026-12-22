@@ -28,6 +28,9 @@ test('the manifest is linked and describes an installable app', async ({ page, r
   expect(icons.some((i) => i.sizes === '512x512' && !i.purpose)).toBe(true);
   expect(icons.some((i) => i.sizes === '512x512' && i.purpose === 'maskable')).toBe(true);
   for (const i of icons) expect((await request.get(i.src)).ok(), i.src).toBe(true);
+  // Offered under "Open with" for PDFs once installed on a computer, each in a window of its own.
+  expect(m.file_handlers).toEqual([{ action: '/', accept: { 'application/pdf': ['.pdf'] } }]);
+  expect(m.launch_handler).toEqual({ client_mode: 'navigate-new' });
   await expect(page.locator('link[rel=apple-touch-icon]')).toHaveCount(1);
   await expect(page.locator('meta[name=theme-color]')).toHaveAttribute('content', '#1170B8');
 });

@@ -64,6 +64,11 @@ export default defineConfig({
           { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
           { src: '/icons/icon-512-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
+        // Installed on a computer (Chrome, Edge), the app is offered under "Open with" for PDFs; the file
+        // arrives through window.launchQueue (src/ui/launchQueue.ts) and never leaves the device.
+        file_handlers: [{ action: '/', accept: { 'application/pdf': ['.pdf'] } }],
+        // Each opened PDF gets its own window, so it can never replace a document with unsaved edits.
+        launch_handler: { client_mode: 'navigate-new' },
       },
       workbox: {
         // Precache build output only: the app, its lazy chunks, the pdf.js worker, qpdf's wasm, fonts and icons.

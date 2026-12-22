@@ -36,6 +36,7 @@ Do this on the deployed site, once per release, on the iPhone and the Android ph
 - [ ] Open the site. Pass: after a few seconds a "Ready to work offline." message appears at the top and fades away by itself.
 - [ ] Install it: Android Chrome "Add to Home screen" or "Install app", iPhone Safari Share then "Add to Home Screen", Chrome or Edge the Install icon in the address bar. Pass: an icon with the coloured dots, named "PDF Editor", appears on the home screen or desktop, and opening it shows the editor with no browser address bar.
 - [ ] Switch on aeroplane mode (or turn Wi-Fi off), then close the app completely and open it from its icon. Pass: the "Open a PDF" screen appears.
+- [ ] Computer only (Windows and Mac, Chrome and Edge), with the app installed: right-click a PDF in File Explorer or Finder, Open with, PDF Editor. Pass: the browser asks once whether to allow it; after Allow, the PDF opens in the editor in its own app window. A second PDF opened the same way gets a second window, and the first keeps its edits.
 - [ ] Still offline, open a PDF, add some text, and Save. Pass: the file downloads or the share sheet opens, and the saved PDF shows the text. Open a restricted PDF as well: it opens too.
 - [ ] Back online, deploy a small change (IT), then open the app and wait a moment. Pass: "A new version is ready." with a Reload button appears and the page you were on is not reloaded by itself. Tap the cross: the bar goes away and your work is still there. Reload the app: the new version runs.
 

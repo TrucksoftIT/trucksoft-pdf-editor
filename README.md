@@ -47,6 +47,14 @@ The editor can be installed so it opens from its own icon and keeps working with
 - Android (Chrome): menu, then "Add to Home screen" (or "Install app").
 - iPhone (Safari): tap Share, then "Add to Home Screen".
 
+Once installed on a computer, the app also appears under **Open with** for PDFs: right-click a PDF,
+choose Open with, then PDF Editor. The first time, Chrome or Edge asks whether to allow it. To open every
+PDF with it, Windows: right-click a PDF, Open with, Choose another app, pick PDF Editor and tick "Always";
+Mac: Get Info on a PDF, Open with, pick PDF Editor, then Change All. Each PDF opens in its own window.
+Phones do not offer this (iPhone and iPad web apps cannot receive files; Android would need a share target).
+Copies installed before this feature pick it up after the next update; if PDF Editor is not in the list,
+uninstall the app and install it again.
+
 After the first visit a short "Ready to work offline." message appears; from then on the app opens, edits
 and saves with no connection. When a new version has been deployed, a bar says "A new version is ready."
 Tap Reload when you have saved your work; it never reloads by itself. Only the app itself is stored on
