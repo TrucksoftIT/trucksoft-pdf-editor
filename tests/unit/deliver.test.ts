@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { canShareFiles, collectText, outputName, shareFile, sharePdf } from '../../src/save/deliver';
+import { canShareFiles, collectText, isGestureExpired, outputName, shareFile, sharePdf } from '../../src/save/deliver';
 import type { Item } from '../../src/model/types';
 
 const box = { x: 0, y: 0, w: 10, h: 10 };
@@ -49,6 +49,32 @@ describe('sharing', () => {
 
     share.mockRejectedValue(new Error('boom'));
     await expect(sharePdf(new Uint8Array([1]), 'a.pdf')).rejects.toThrow('boom');
+  });
+
+  it('names the shared PDF in the share title, for targets that show one', async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { share });
+    await sharePdf(new Uint8Array([1]), 'label-edited.pdf');
+    expect(share.mock.calls[0][0].title).toBe('label-edited.pdf');
+    expect(share.mock.calls[0][0].files).toHaveLength(1);
+  });
+
+  it('probes canShare with a real-looking PDF by default', () => {
+    const canShare = vi.fn(() => true);
+    vi.stubGlobal('navigator', { canShare });
+    canShareFiles();
+    const f = (canShare.mock.calls[0] as unknown as [{ files: File[] }])[0].files[0];
+    expect(f.type).toBe('application/pdf');
+    expect(f.name).toMatch(/\.pdf$/);
+    expect(f.size).toBeGreaterThan(0);
+  });
+
+  it('tells a used-up tap (NotAllowedError) apart from other share failures', () => {
+    expect(isGestureExpired(new DOMException('no gesture', 'NotAllowedError'))).toBe(true);
+    expect(isGestureExpired(new DOMException('cancelled', 'AbortError'))).toBe(false);
+    expect(isGestureExpired(new DOMException('bad', 'DataError'))).toBe(false);
+    expect(isGestureExpired(new TypeError('not shareable'))).toBe(false);
+    expect(isGestureExpired(undefined)).toBe(false);
   });
 
   it('canShareFiles asks about the very file when given one', () => {

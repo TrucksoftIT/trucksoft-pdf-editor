@@ -69,8 +69,11 @@ Pen, marker, eraser
 - [ ] The eraser removes whole strokes only, and Undo restores them.
 
 Saving and sharing
-- [ ] Save shows the Share / Download dialog. Share to WhatsApp and to Files: the file arrives named `<name>-signed.pdf` (or `-edited.pdf` with no signature).
-- [ ] Download in Safari saves a plain PDF that opens.
+- [ ] Save shows the "Save or share" sheet with Share… first. Share to WhatsApp and to Files: the file arrives named `<name>-signed.pdf` (or `-edited.pdf` with no signature). Pass: afterwards Close goes straight back to the open screen (the share counted as saved).
+- [ ] In the sheet, Download to this phone saves a plain PDF that opens (Safari: in Downloads in Files; Android: in Downloads).
+- [ ] Share… then close the share panel without choosing anything. Pass: no error appears, and Close still asks "Discard your changes?".
+- [ ] iPhone slow export: open the 50-page scanned PDF (see Load below), add some text, then Save, Share…. Pass: either the share panel opens, or "Your PDF is ready" appears and its Share button opens the share panel on one more tap. Download from that dialog also works.
+- [ ] Type an emoji in a text box, then Save, Share…. Pass: the warning naming the emoji appears before the share panel; Go back shares nothing.
 - [ ] Open the saved PDF in Adobe Reader, in Chrome and in Edge: text, signatures and strokes sit exactly where the editor showed them.
 - [ ] Print one page: signature and text are in the right place and crisp.
 
@@ -80,5 +83,12 @@ Load
 ## Checklist (Windows Chrome and Edge, trackpad)
 - [ ] Pinch on the trackpad zooms the document, not the browser page.
 - [ ] Two-finger scroll moves the document with the pen tool on.
-- [ ] Save downloads directly (no Share dialog).
+- [ ] Save downloads directly (no Share dialog). Ctrl+S does the same, also while typing in a text box, and the browser's "Save as" window never opens.
+- [ ] The ▾ beside Save opens a menu with Download PDF (showing Ctrl+S) and Share…. With the keyboard: Tab to ▾, Enter opens it with Download PDF highlighted, the arrow keys move, Escape closes it and leaves focus on ▾.
+- [ ] Share… opens the Windows share panel (Chrome and Edge) listing apps such as Mail, Outlook, Teams or Nearby sharing. Share to Mail or Outlook: the attachment is `<name>-edited.pdf` (or `-signed.pdf`) and opens. Cancelling the panel shows no error.
 - [ ] The saved file renders the same in Adobe Reader.
+
+## Checklist (Mac, Safari and Chrome)
+- [ ] Save downloads directly; ⌘S does the same and Safari's own "Save As" sheet never opens. The menu shows ⌘S beside Download PDF.
+- [ ] Safari: ▾, Share… opens the macOS share menu (Mail, Messages, AirDrop). Share to Mail: the attachment is the edited PDF and opens in Preview.
+- [ ] Chrome on a Mac: Share… appears only if Chrome offers file sharing on that version; if it is missing, Download PDF still works.

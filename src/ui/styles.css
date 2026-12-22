@@ -81,12 +81,35 @@ button svg { flex: none; }
 .file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); margin-left: 4px; }
 .zoom-pct { min-width: 3.2em; text-align: center; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .save-btn { padding: 0 18px 0 14px; }
+/* Computers: Save and ▾ joined into one split button; a hairline of white parts them. */
+.split { position: relative; display: inline-flex; flex: none; }
+.split .save-btn { border-radius: 999px 0 0 999px; padding-right: 14px; }
+.split .save-more { border-radius: 0 999px 999px 0; min-width: 0; padding: 0 10px 0 8px; box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.45); }
+.split .save-more svg { transition: transform 120ms ease; }
+.split.open .save-more svg { transform: rotate(180deg); }
+.split.open .tip { display: none; }
+/* Save and ▾ sit side by side: hovering one hides the other's focus tooltip so the two never overlap. */
+@media (hover: hover) and (pointer: fine) { .split:has(.tipwrap:hover) .tipwrap:not(:hover) .tip { display: none; } }
+.split > .tipwrap:last-of-type .tip { left: auto; right: 0; transform: none; }
+@media (prefers-reduced-motion: reduce) { .split .save-more svg { transition: none; } }
+/* The ▾ menu: a white card under the button, right-aligned with it. */
+.menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 45; min-width: 220px; padding: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 28px rgba(16, 24, 40, 0.14); display: flex; flex-direction: column; gap: 2px; }
+.menu-item { justify-content: flex-start; gap: 10px; width: 100%; min-height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text); text-align: left; white-space: nowrap; }
+@media (pointer: coarse) { .menu-item { min-height: 44px; } }
+.menu-item svg { color: var(--text-2); }
+.menu-item:focus { background: var(--brand-tint); outline: none; }
+.menu-item:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+@media (hover: hover) { .menu-item:hover:not(:disabled) { background: var(--surface-2); } .menu-item:focus:hover { background: var(--brand-tint); } }
+.menu-label { flex: 1; }
+.menu-hint { font: inherit; font-size: 12px; color: var(--muted); padding-left: 16px; }
 @media (max-width: 640px) {
   /* Every pixel of a phone's width goes to the file name and the controls. */
   .topbar { gap: 4px; padding: 6px 8px; }
   .topbar .brand-name { display: none; }
   .save-btn svg { display: none; }
   .save-btn { padding: 0 16px; }
+  .split .save-btn { padding: 0 12px 0 14px; }
+  .split .save-more { padding: 0 8px 0 6px; }
   .file-name { margin-left: 2px; }
 }
 .scroller { flex: 1; overflow: auto; background: var(--bg); touch-action: pan-x pan-y; /* we place the scroll position ourselves when zooming */ overflow-anchor: none; }
@@ -237,6 +260,16 @@ button svg { flex: none; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .sheet-head h2 { margin: 0; font-size: 1.35rem; font-weight: 400; }
 .sheet-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+/* Phones: the "Save or share" sheet, two large choices then Cancel. */
+.save-sheet h2 { margin: 4px 2px 0; font-size: 1.35rem; font-weight: 400; }
+.save-choices { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.save-choice { justify-content: flex-start; gap: 14px; width: 100%; min-height: 64px; padding: 10px 14px; border-radius: 16px; border-color: var(--border); text-align: left; }
+.choice-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); }
+.choice-icon.primary-icon { background: var(--brand); color: #fff; }
+.choice-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.choice-title { font-weight: 500; }
+.choice-sub { font-size: 13px; color: var(--muted); }
+.save-sheet .sheet-actions .save-cancel { flex: 1; }
 .sig-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; }
 .sig-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px 0; border-top: 1px solid var(--border); }
 .sig-row:last-child { border-bottom: 1px solid var(--border); }

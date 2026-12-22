@@ -96,7 +96,7 @@ test('characters the font cannot draw are named before saving', async ({ page },
 });
 
 test('a computer downloads directly even when the browser says it can share files', async ({ page }, info) => {
-  test.skip(isTouch(info), 'phones get the share dialog');
+  test.skip(isTouch(info), 'phones get the Save or share sheet');
   await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'canShare', { value: () => true, configurable: true }));
   await openFixture(page, 'label.pdf');
   await addName(page, info, 'Ada Obi');
@@ -105,39 +105,7 @@ test('a computer downloads directly even when the browser says it can share file
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test('on a phone, Share and Download are offered; a cancelled share is not an error', async ({ page }, info) => {
-  test.skip(!isTouch(info), 'computers download directly');
-  await page.addInitScript(() => {
-    const w = window as unknown as { __shared: unknown[]; __abort: boolean };
-    w.__shared = [];
-    w.__abort = false;
-    Object.defineProperty(Navigator.prototype, 'canShare', { value: () => true, configurable: true });
-    Object.defineProperty(Navigator.prototype, 'share', {
-      configurable: true,
-      value: async (data: { files: File[] }) => {
-        w.__shared.push({ name: data.files[0].name, type: data.files[0].type, size: data.files[0].size });
-        if (w.__abort) throw new DOMException('cancelled', 'AbortError');
-      },
-    });
-  });
-  await openFixture(page, 'label.pdf');
-  await addName(page, info, 'Ada Obi');
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
-  const dlg = page.getByRole('dialog');
-  await expect(dlg).toContainText('label-edited.pdf');
-
-  await page.evaluate(() => ((window as unknown as { __abort: boolean }).__abort = true));
-  await dlg.getByRole('button', { name: 'Share' }).click();
-  await expect(dlg).toBeVisible(); // cancelled: still here, no error text
-  await expect(dlg.getByRole('alert')).toHaveCount(0);
-
-  await page.evaluate(() => ((window as unknown as { __abort: boolean }).__abort = false));
-  await dlg.getByRole('button', { name: 'Share' }).click();
-  await expect(dlg).toHaveCount(0);
-  const shared = (await page.evaluate(() => (window as unknown as { __shared: { name: string; type: string; size: number }[] }).__shared));
-  expect(shared.at(-1)).toMatchObject({ name: 'label-edited.pdf', type: 'application/pdf' });
-  expect(shared.at(-1)!.size).toBeGreaterThan(500);
-});
+// The phone sheet, the ▾ menu, Ctrl+S and every share outcome are covered in save-share.spec.ts.
 
 test('the page warns before closing only while there are unsaved changes', async ({ page }, info) => {
   await noShare(page);
@@ -239,32 +207,4 @@ test('a font that failed to load when the editor opened is fetched again at save
   await tapAt(page, info, b.x + b.width / 2, b.y + 250);
   const saved = await save(page);
   expect(saved.name).toBe('label-edited.pdf');
-});
-
-test('a second tap on Share while the share sheet is opening is ignored', async ({ page }, info) => {
-  test.skip(!isTouch(info), 'computers download directly');
-  await page.addInitScript(() => {
-    const w = window as unknown as { __calls: number };
-    w.__calls = 0;
-    Object.defineProperty(Navigator.prototype, 'canShare', { value: () => true, configurable: true });
-    Object.defineProperty(Navigator.prototype, 'share', {
-      configurable: true,
-      value: async () => {
-        w.__calls++;
-        await new Promise((r) => setTimeout(r, 300));
-      },
-    });
-  });
-  await openFixture(page, 'label.pdf');
-  await addName(page, info, 'Ada Obi');
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
-  const dlg = page.getByRole('dialog');
-  // Two taps in the same instant, before the app can re-render.
-  await dlg.getByRole('button', { name: 'Share' }).evaluate((b: HTMLElement) => {
-    b.click();
-    b.click();
-  });
-  await expect(dlg).toHaveCount(0);
-  expect(await page.evaluate(() => (window as unknown as { __calls: number }).__calls)).toBe(1);
-  await expect(page.getByRole('alert')).toHaveCount(0);
 });

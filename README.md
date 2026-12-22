@@ -38,6 +38,24 @@ Stop any running `npm run preview` before `npm run e2e`: the suite reuses a serv
 Before a release also run the checks in [`docs/manual-device-check.md`](docs/manual-device-check.md) on a
 real iPhone and Android phone.
 
+## Saving and sharing
+
+The saved file is named after the original: `<name>-signed.pdf` when a signature was placed, otherwise
+`<name>-edited.pdf`. It is made in the browser and never uploaded; sharing hands it straight to the
+device's own share panel.
+
+- Computers: **Save** downloads the PDF. The **▾** beside it opens a menu with **Download PDF** and,
+  where the browser can share files (Chrome or Edge on Windows, Safari on a Mac), **Share…**, which opens
+  the system share panel (email, Teams, nearby devices and so on). **Ctrl+S** (**⌘S** on a Mac) downloads
+  too; the browser's own "Save page as" never opens.
+- Phones: **Save** opens a **Save or share** sheet: **Share…** (WhatsApp, email and more) or **Download to
+  this phone**. Where the browser cannot share files, Save downloads straight away.
+- If an unsupported character (an emoji, say) is in the text, a warning names it first: **Go back** saves
+  nothing, **Save anyway** saves or shares without it.
+- On an iPhone, a large PDF can take long enough that Safari no longer counts the tap on Share. The app
+  then shows **Your PDF is ready** with its own **Share** and **Download** buttons; one more tap shares it.
+- A share you cancel is not an error and does not count as saved, so Close still asks before discarding.
+
 ## Install as an app
 
 The editor can be installed so it opens from its own icon and keeps working with no signal. The

@@ -215,6 +215,7 @@ export function Editor({ open, fileName, onClose }: Props) {
   useLayoutEffect(() => {
     latest.current = hist.present;
   }, [hist.present]);
+  const saveShortcut = useRef<(() => void) | null>(null);
   const settledState = async () => {
     await finishDraft.current?.();
     return latest.current;
@@ -282,13 +283,21 @@ export function Editor({ open, fileName, onClose }: Props) {
     const onKey = (e: KeyboardEvent) => {
       // An open dialog owns the keyboard. SaveBar's dialogs live in their own component, so look for
       // any modal on screen rather than track each one's state here.
-      if (sheet || confirmClose || document.querySelector('.modal-backdrop, .sheet-backdrop')) return;
+      const dialogOpen = sheet || confirmClose || document.querySelector('.modal-backdrop, .sheet-backdrop') !== null;
+      const mod = e.ctrlKey || e.metaKey;
+      // Ctrl+S / Cmd+S downloads, from anywhere in the editor including a text box (Save waits for its
+      // text). Always prevented: the browser's "Save page as" would save the app, not the PDF.
+      if (mod && !e.altKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (!dialogOpen && !e.repeat) saveShortcut.current?.();
+        return;
+      }
+      if (dialogOpen) return;
       if (e.key === 'Escape') {
         if (!inTextControl(e.target)) setSelectedId(null);
         return;
       }
       if (inTextControl(e.target)) return;
-      const mod = e.ctrlKey || e.metaKey;
       if ((e.key === 'Delete' || e.key === 'Backspace') && selected) {
         e.preventDefault();
         dispatch({ type: 'remove', id: selected.id });
@@ -318,7 +327,7 @@ export function Editor({ open, fileName, onClose }: Props) {
           <span className="zoom-pct" aria-live="polite">{Math.round(current * 100)}%</span>
           <IconButton label="Zoom in" icon={Plus} onClick={() => zoomTo(factor * STEP)} disabled={factor >= maxF - 1e-6} />
         </div>
-        <SaveBar open={open} fileName={fileName} settledState={settledState} formFields={formFields} onSaved={setSavedState} />
+        <SaveBar open={open} fileName={fileName} settledState={settledState} formFields={formFields} onSaved={setSavedState} shortcut={saveShortcut} />
         <IconButton label="Close" tip="Close this PDF" icon={X} onClick={() => (dirty ? setConfirmClose(true) : onClose())} />
       </header>
       <Toolbar
