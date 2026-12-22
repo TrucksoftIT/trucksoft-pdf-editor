@@ -103,6 +103,13 @@ button svg { flex: none; }
 .home { min-height: 100dvh; display: flex; flex-direction: column; max-width: 1072px; margin: 0 auto; padding: 0 16px; }
 .home-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 0 8px; }
 .home-tag { font-size: 13px; color: var(--muted); }
+.home-top-end { display: flex; align-items: center; gap: 12px; min-width: 0; }
+/* Install app: a TruckSoft-blue outline pill. Its tooltip opens leftwards, clear of the screen edge. */
+.install-btn { color: var(--brand); border-color: var(--brand); font-weight: 500; white-space: nowrap; }
+@media (hover: hover) { .install-btn:hover:not(:disabled) { background: var(--brand-tint); } }
+.home-top-end .tip { left: auto; right: 0; transform: none; }
+/* A phone has room for the brand and the button, not the tag as well. */
+@media (max-width: 480px) { .home-top-end:has(.install-btn) .home-tag { display: none; } }
 .home-main { flex: 1; display: flex; flex-direction: column; gap: 40px; padding: 28px 0 40px; }
 .hero { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 32px; }
 .hero h1 { margin: 0 0 12px; font-size: clamp(2.4rem, 6vw, 3.6rem); line-height: 1.05; font-weight: 300; letter-spacing: -0.02em; }

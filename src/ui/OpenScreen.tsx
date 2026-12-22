@@ -1,6 +1,8 @@
-import { useRef, useState, type DragEvent } from 'react';
-import { CalendarDays, FileUp, Highlighter, Lock, Signature, TextCursorInput, type LucideIcon } from 'lucide-react';
+import { useCallback, useRef, useState, type DragEvent } from 'react';
+import { CalendarDays, Download, FileUp, Highlighter, Lock, Signature, TextCursorInput, type LucideIcon } from 'lucide-react';
 import { Brand } from './BrandMark';
+import { InstallSteps } from './InstallSteps';
+import { useInstall } from './useInstall';
 
 interface Props {
   onFile: (file: File) => void;
@@ -20,6 +22,9 @@ export function OpenScreen({ onFile, message, busy }: Props) {
   const input = useRef<HTMLInputElement>(null);
   // Every action needs a PDF first, so every way in starts at the file picker.
   const choose = () => input.current?.click();
+  const install = useInstall();
+  const [steps, setSteps] = useState(false);
+  const closeSteps = useCallback(() => setSteps(false), []);
 
   function onDrop(e: DragEvent) {
     e.preventDefault();
@@ -32,8 +37,26 @@ export function OpenScreen({ onFile, message, busy }: Props) {
     <div className="home">
       <header className="home-top">
         <Brand size={28} />
-        <span className="home-tag">TruckSoft internal tool</span>
+        <div className="home-top-end">
+          <span className="home-tag">TruckSoft internal tool</span>
+          {install.kind && (
+            <span className="tipwrap">
+              <button
+                type="button"
+                className="install-btn"
+                aria-label="Install app"
+                aria-describedby="install-tip"
+                onClick={() => (install.kind === 'prompt' ? void install.promptInstall() : setSteps(true))}
+              >
+                <Download aria-hidden="true" focusable="false" size={18} strokeWidth={1.75} />
+                Install app
+              </button>
+              <span className="tip" role="tooltip" id="install-tip">Install PDF Editor on this device</span>
+            </span>
+          )}
+        </div>
       </header>
+      {steps && install.kind && install.kind !== 'prompt' && <InstallSteps kind={install.kind} onClose={closeSteps} />}
 
       <main className="home-main">
         <section className="hero">

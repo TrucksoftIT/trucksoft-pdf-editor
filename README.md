@@ -40,7 +40,12 @@ real iPhone and Android phone.
 
 ## Install as an app
 
-The editor can be installed so it opens from its own icon and keeps working with no signal.
+The editor can be installed so it opens from its own icon and keeps working with no signal. The
+easiest way is the **Install app** button at the top right of the home page. In Chrome and Edge
+(computers and Android) it opens the browser's own install prompt; it appears once the browser says the
+app can be installed, which may take a few seconds after the first visit. On iPhone and iPad, and in
+Safari on a Mac, it shows the steps instead. It is not shown inside the installed app, or in browsers
+that cannot install web apps (such as Firefox). The browser's own menus work too:
 
 - Chrome or Edge on a computer: open the site, then click the Install icon at the right end of the
   address bar (or menu, then "Install TruckSoft PDF Editor").
