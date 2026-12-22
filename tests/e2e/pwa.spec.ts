@@ -31,6 +31,13 @@ test('the manifest is linked and describes an installable app', async ({ page, r
   // Offered under "Open with" for PDFs once installed on a computer, each in a window of its own.
   expect(m.file_handlers).toEqual([{ action: '/', accept: { 'application/pdf': ['.pdf'] } }]);
   expect(m.launch_handler).toEqual({ client_mode: 'navigate-new' });
+  // Listed under Share on Android once installed; the service worker answers the POST (share-target.spec.ts).
+  expect(m.share_target).toEqual({
+    action: '/share-target',
+    method: 'POST',
+    enctype: 'multipart/form-data',
+    params: { files: [{ name: 'file', accept: ['application/pdf', '.pdf'] }] },
+  });
   await expect(page.locator('link[rel=apple-touch-icon]')).toHaveCount(1);
   await expect(page.locator('meta[name=theme-color]')).toHaveAttribute('content', '#1170B8');
 });
@@ -41,6 +48,38 @@ test('the service worker registers, controls the page, and is served from our ow
   const script = await page.evaluate(() => navigator.serviceWorker.controller!.scriptURL);
   expect(new URL(script).origin).toBe(baseURL);
   await expect(page.getByText('Ready to work offline.')).toBeVisible();
+});
+
+// A deploy changes sw.js. The preview server stands in for it: with the e2e-next-sw cookie it serves the
+// same worker plus a few bytes that answer "which" (vite.config.ts, preview only). Playwright cannot route
+// the browser's own worker update check, hence the cookie. The new worker must wait for the person's
+// Reload, then take over the page after it.
+test('a new version waits for Reload, then takes over the page', async ({ page, context, baseURL }) => {
+  await page.goto('/');
+  await serviceWorkerReady(page);
+  // A later visit, as when a person opens the app after a deploy: the page starts already controlled.
+  await page.reload();
+  await serviceWorkerReady(page);
+  await context.addCookies([{ name: 'e2e-next-sw', value: '1', url: baseURL! }]);
+  await page.evaluate(async () => (await navigator.serviceWorker.getRegistration())!.update());
+  await expect(page.getByText('A new version is ready.')).toBeVisible();
+  // Still the old page, never reloaded by itself.
+  await page.evaluate(() => ((window as unknown as { __old: boolean }).__old = true));
+  expect(await page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())!.waiting)).toBe(true);
+
+  await page.getByRole('button', { name: 'Reload' }).click();
+  await expect(async () => {
+    expect(await page.evaluate(() => (window as unknown as { __old?: boolean }).__old)).toBeUndefined();
+  }).toPass();
+  const which = await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    return new Promise<string>((resolve) => {
+      navigator.serviceWorker.addEventListener('message', (e) => resolve(String(e.data)));
+      navigator.serviceWorker.controller!.postMessage('which');
+    });
+  });
+  expect(which).toBe('next');
+  await expect(page.getByText('A new version is ready.')).toHaveCount(0);
 });
 
 test('after the first visit, the app reloads, opens a PDF, edits and saves with no network', async ({ page, context, baseURL }, info: TestInfo) => {

@@ -51,16 +51,23 @@ Once installed on a computer, the app also appears under **Open with** for PDFs:
 choose Open with, then PDF Editor. The first time, Chrome or Edge asks whether to allow it. To open every
 PDF with it, Windows: right-click a PDF, Open with, Choose another app, pick PDF Editor and tick "Always";
 Mac: Get Info on a PDF, Open with, pick PDF Editor, then Change All. Each PDF opens in its own window.
-Phones do not offer this (iPhone and iPad web apps cannot receive files; Android would need a share target).
-Copies installed before this feature pick it up after the next update; if PDF Editor is not in the list,
-uninstall the app and install it again.
+On Android, once the app is installed, **PDF Editor** appears in the Share list: in WhatsApp, Gmail or
+Files, tap Share on a PDF and choose PDF Editor. The PDF opens in the editor with the same checks as
+"Choose a PDF", with or without a connection. The shared file stays on the phone, held only until the
+editor opens it and then deleted. On Android, use Share, then PDF Editor (or open the app and choose
+the PDF); **Open with** is for computers only, because Chrome on Android does not offer installed web
+apps there. iPhone and iPad web apps cannot receive files, so there you open PDFs with "Choose a PDF".
+The Share list entry needs the installed app; a browser tab does not get one.
+Copies installed before these features pick them up after the next update (tap Reload when asked); if
+PDF Editor is not in the list, uninstall the app and install it again.
 
 After the first visit a short "Ready to work offline." message appears; from then on the app opens, edits
 and saves with no connection. When a new version has been deployed, a bar says "A new version is ready."
 Tap Reload when you have saved your work; it never reloads by itself. Only the app itself is stored on
-the device: PDFs and signatures are never cached by the service worker.
+the device: PDFs and signatures are never kept by the service worker. The one exception is a PDF shared
+from another Android app, which is held only until the editor opens it, then deleted.
 
-IT: the service worker (`/sw.js`, plus the `/workbox-*.js` file beside it) and `/manifest.webmanifest`
+IT: the service worker (`/sw.js`, which has the workbox runtime built in) and `/manifest.webmanifest`
 must be served with `Cache-Control: no-cache`, and the manifest as `application/manifest+json`.
 `deploy/Caddyfile.snippet` does both; a copy that caches `sw.js` leaves phones on an old version. The
 Content-Security-Policy needs no change. `npm run icons` regenerates the PNG icons in `public/icons/`

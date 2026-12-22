@@ -41,11 +41,31 @@ function cspMeta(): Plugin {
   };
 }
 
+// e2e only (vite preview, never in dist/): a request for /sw.js carrying the e2e-next-sw cookie gets the
+// built worker plus a few bytes, the way a deploy changes it. The browser's own update check for a worker
+// cannot be routed by Playwright, so this is how tests/e2e/pwa.spec.ts checks the "new version" flow.
+function e2eNextServiceWorker(): Plugin {
+  return {
+    name: 'e2e-next-sw',
+    configurePreviewServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if ((req.url ?? '').split('?')[0] !== '/sw.js' || !/(?:^|;\s*)e2e-next-sw=1(?:;|$)/.test(req.headers.cookie ?? '')) return next();
+        const sw = readFileSync(join(server.config.root, server.config.build.outDir, 'sw.js'), 'utf8');
+        res.setHeader('Content-Type', 'text/javascript');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.setHeader('Content-Security-Policy', CSP);
+        res.end(`${sw}\nself.addEventListener('message', (e) => { if (e.data === 'which') e.source.postMessage('next'); });\n`);
+      });
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     react(),
     standardFonts(),
     cspMeta(),
+    e2eNextServiceWorker(),
     VitePWA({
       // 'prompt': a new version waits until the person taps Reload, so edits are never lost to it.
       registerType: 'prompt',
@@ -69,18 +89,28 @@ export default defineConfig({
         file_handlers: [{ action: '/', accept: { 'application/pdf': ['.pdf'] } }],
         // Each opened PDF gets its own window, so it can never replace a document with unsaved edits.
         launch_handler: { client_mode: 'navigate-new' },
+        // Installed on Android, the app is listed in the Share sheet for PDFs. Chrome POSTs the file to
+        // /share-target, where the service worker (src/sw.ts) hands it to the page; it never leaves the phone.
+        share_target: {
+          action: '/share-target',
+          method: 'POST',
+          enctype: 'multipart/form-data',
+          params: { files: [{ name: 'file', accept: ['application/pdf', '.pdf'] }] },
+        },
       },
-      workbox: {
+      // Our own worker (src/sw.ts) instead of a generated one: Android's share target is a POST navigation,
+      // which only hand-written code can answer. The build bundles workbox into it (no CDN, no import)
+      // and injects the precache list.
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
+      injectManifest: {
         // Precache build output only: the app, its lazy chunks, the pdf.js worker, qpdf's wasm, fonts and icons.
         globPatterns: ['**/*.{html,js,mjs,css,wasm,svg,png,ttf,pfb,webmanifest}'],
         // Workbox skips files over 2 MiB by default; the qpdf wasm and the pdf.js worker are 1.3 to 1.4 MB and may grow.
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
-        // No runtime caching at all: PDFs, signatures and blob: URLs are never stored by the worker, and
-        // /api-style requests do not exist. Everything the worker serves came from the build.
-        runtimeCaching: [],
-        navigateFallback: 'index.html',
-        cleanupOutdatedCaches: true,
-        clientsClaim: true,
+        // One classic script, as before: it registers as a classic worker, which every browser runs.
+        rollupFormat: 'iife',
       },
       // The dev preview must not be controlled by a worker.
       devOptions: { enabled: false },

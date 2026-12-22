@@ -4,6 +4,7 @@ import { OpenScreen } from './OpenScreen';
 import { Editor } from './Editor';
 import { PwaStatus } from './PwaStatus';
 import { onLaunchedFile } from './launchQueue';
+import { sharedFile } from './sharedFile';
 
 type Opened = Extract<OpenResult, { ok: true }>;
 
@@ -48,6 +49,17 @@ export function App() {
   // A PDF opened from the computer ("Open with", or the app set as the default for PDFs) takes the same
   // path as one picked here, with the same checks and warnings.
   useEffect(() => onLaunchedFile((file) => void onFile(file)), []);
+
+  // A PDF shared from another app on Android (WhatsApp, Gmail, Files): the same path again.
+  useEffect(() => {
+    let live = true;
+    void sharedFile().then((file) => {
+      if (live && file) void onFile(file);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   // The document holds a worker and page caches; release them whenever we leave it.
   function backToOpen(opened: Opened) {
